@@ -6,10 +6,6 @@ on:
       - 'lima-remote-desktop/**'
       - '!lima-remote-desktop/docs/workbench.gif'
       - '.github/workflows/workbench-preview.yml'
-  pull_request:
-    paths:
-      - 'lima-remote-desktop/**'
-      - '.github/workflows/workbench-preview.yml'
   workflow_dispatch:
 
 permissions:
@@ -21,7 +17,7 @@ concurrency:
 
 jobs:
   record:
-    runs-on: ubuntu-24.04
+    runs-on: [self-hosted, linux, x64, runspindle-isolated, strix]
     timeout-minutes: 8
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
@@ -42,7 +38,7 @@ jobs:
   publish:
     if: github.event_name != 'pull_request' && github.ref_type == 'branch'
     needs: record
-    runs-on: ubuntu-24.04
+    runs-on: [self-hosted, linux, x64, runspindle-isolated, strix]
     permissions:
       contents: write
     steps:
