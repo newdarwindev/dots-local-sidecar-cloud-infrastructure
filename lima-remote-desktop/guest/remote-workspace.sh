@@ -17,7 +17,7 @@ done
 "$HOME/.local/bin/desktop-preferences"
 
 if ! tmux has-session -t '=remote-ssh' 2>/dev/null; then
-    tmux new-session -d -s remote-ssh -n Hosts -x 164 -y 35
+    tmux new-session -d -s remote-ssh -n Hosts -x 184 -y 35
     tmux set-window-option -t remote-ssh:Hosts remain-on-exit on
     tmux set-option -t remote-ssh status off
     tmux set-window-option -t remote-ssh:Hosts pane-border-style "fg=colour238,bg=default"
@@ -33,7 +33,7 @@ if ! tmux has-session -t '=remote-ssh' 2>/dev/null; then
 fi
 
 tmux set-option -t remote-ssh mouse on
-tmux set-window-option -t remote-ssh:Hosts pane-border-format ' #[fg=#a6e3a1,bold]#{s/@.*//:pane_title}#[fg=#9399b2]@#[fg=#89b4fa]#{s/^[^@]*@//:pane_title}#[default]  #{s/ [^ ]*$//:@remote_metrics_styled} #[fg=#626674]#{s/^.* //:@remote_metrics_styled}#[default] '
+tmux set-window-option -t remote-ssh:Hosts pane-border-format ' #[fg=#a6e3a1,bold]#{?@remote_user_initial,#{@remote_user_initial}…,?}#[fg=#9399b2]@#[fg=#89b4fa]#{?@remote_hostname,#{@remote_hostname},#{@remote_target}}#[default]  #{s/ [^ ]*$//:@remote_metrics_styled} #[fg=#626674]#{s/^.* //:@remote_metrics_styled}#[default]#{?@remote_app_title,  #[fg=#cba6f7]✦#{@remote_app_title}#[default],} '
 tmux set-window-option -t remote-ssh:Hosts window-size smallest
 while read -r pane host dead; do
     if [[ $dead == 1 && ( $host == "$left" || $host == "$right" ) ]]; then

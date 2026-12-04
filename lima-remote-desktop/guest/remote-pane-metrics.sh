@@ -47,10 +47,33 @@ if [[ ${2:-} == --watch ]]; then
     [[ $pane =~ ^%[0-9]+$ ]] || exit 1
     exec 8>"$cache.watch.${pane#%}.lock"
     flock -n 8 || exit 0
+    ssh_config=$(ssh -G "$target" 2>/dev/null) || ssh_config=
+    ssh_user=$(awk '$1 == "user" {print $2; exit}' <<< "$ssh_config")
+    ssh_host=$(awk '$1 == "hostname" {print $2; exit}' <<< "$ssh_config")
+    ssh_host=${ssh_host:-$target}
+    tmux set-option -p -t "$pane" @remote_user_initial "${ssh_user:0:1}" \; \
+        set-option -p -t "$pane" @remote_hostname "$ssh_host"
     frames=(🕛 🕒 🕕 🕘)
     frame=0
     previous=
-    while [[ $(tmux display-message -p -t "$pane" '#{@remote_target}') == "$target" ]]; do
+    previous_title=$(tmux show-options -p -qv -t "$pane" @remote_app_title)
+    while pane_state=$(tmux display-message -p -t "$pane" '#{@remote_target} #{pane_title}') &&
+        [[ ${pane_state%% *} == "$target" ]]; do
+        application_title=${pane_state#* }
+        if [[ $application_title == "$ssh_user@$ssh_host" || $application_title == "$ssh_host" ||
+            $application_title == "$ssh_user" || $application_title == "$target" ]]; then
+            application_title=
+        fi
+        application_title=${application_title%% | *}
+        # Titles come from programs in the SSH pane. Keep them as plain text.
+        application_title=${application_title//[[:cntrl:]#]/}
+        if (( ${#application_title} > 8 )); then
+            application_title="${application_title:0:8}…"
+        fi
+        if [[ $application_title != "$previous_title" ]]; then
+            tmux set-option -p -t "$pane" @remote_app_title "$application_title"
+            previous_title=$application_title
+        fi
         now=$(date +%s)
         attempted=0
         if [[ -f $cache.attempt ]]; then

@@ -100,6 +100,9 @@ This leaves the VM and its encrypted keyring available for recovery.
 
 ![Animated tmux pane headers driven by synthetic fixtures](docs/workbench.gif)
 
+Pane headers identify the SSH destination as `u…@hostname`. The separate
+purple ✦ badge shows a short title sent by the active program, such as Codex.
+
 The memory badge reads used percentage and available GiB. For example,
 `▰63%/5.9G` means 63% used with 5.9 GiB available. CPU and memory badges change
 to amber at 80% and red at 95%.
