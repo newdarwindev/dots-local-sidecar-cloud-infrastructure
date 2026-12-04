@@ -4,8 +4,8 @@ This is an explicit setup path for an owner-authorized single-node lab. Keep
 target context, cluster UID and receipts privately. The production bundle's
 deployment gate remains independent.
 
-The foundation creates `dots-synthetic-lab`, an 80-GiB requested-storage budget,
-6-GiB memory request budget, 10-GiB memory limit budget, retained local-path storage,
+The foundation creates `dots-synthetic-lab`, a 112-GiB requested-storage budget,
+6-GiB memory request budget, 11-GiB memory limit budget, retained local-path storage,
 default resource limits and network isolation. Pods can communicate within the
 namespace and resolve cluster DNS. The selected ClickHouse operator controller
 can reach only its server native-control port 9001 and Keeper port 2181; other
@@ -76,3 +76,21 @@ the complete operator encryption, access and independent recovery checks.
 
 Pause only the reviewed lab workloads and preserve all PVCs, operator CRs, keys
 and receipts. Do not uninstall the lab or delete its namespace as a rollback.
+
+SeaweedFS stability settings request 768 MiB, limit memory to 1 GiB, and set
+GOMEMLIMIT to 800 MiB. The lab uses a 50 GiB SeaweedFS claim. Existing 10 GiB
+local-path claims cannot expand, so migration uses a new retained claim after
+stopping SeaweedFS and copying its data. Preserve the original retained claim
+for rollback. The shared filesystem provides the actual space, and local-path
+capacity declarations do not enforce a per-directory quota. Monitor directory
+usage and pool free space. The storage request budget includes the retained
+original claim during migration.
+
+The stability rollout retained the existing 64 MiB disk-backed queue per
+exporter. During the offline SeaweedFS data migration the diagnostics backlog
+reached approximately 537 KiB, below 1% of capacity, and drained after S3
+recovered. This validates buffering at the observed traffic rate. Future queue
+sizing should use peak serialized queue bytes per second multiplied by the
+required outage duration, with headroom for both exporters and their database
+files. The monitor warns at 70% queue occupancy and on enqueue failures.
+Collector metrics listen on the internal pod address at port 8888.

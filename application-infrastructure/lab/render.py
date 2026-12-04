@@ -49,9 +49,11 @@ def bounded(documents):
                                   or spec.get('externalIPs')):
             raise ValueError('lab Service exposure is forbidden')
         if kind == 'PersistentVolumeClaim':
-            size = {'langfuse-redis': '2Gi', 'langfuse-s3-all-in-one-data': '10Gi',
+            size = {'langfuse-redis': '2Gi', 'langfuse-s3-all-in-one-data': '50Gi',
                     'homarr-database': '1Gi'}[name]
             spec['resources']['requests']['storage'] = size
+            if name == 'langfuse-s3-all-in-one-data':
+                obj['metadata']['name'] = 'langfuse-s3-stability-data'
         if kind in {'Deployment', 'StatefulSet', 'Job'}:
             pod = spec['template']['spec']
             if pod.get('hostNetwork') or pod.get('hostPID') or pod.get('hostIPC'):
@@ -59,6 +61,10 @@ def bounded(documents):
             if any('hostPath' in volume for volume in pod.get('volumes', [])):
                 raise ValueError('host mounts are forbidden')
             pod['automountServiceAccountToken'] = False
+            if name == 'langfuse-s3-all-in-one':
+                for volume in pod.get('volumes', []):
+                    if volume.get('persistentVolumeClaim', {}).get('claimName') == 'langfuse-s3-all-in-one-data':
+                        volume['persistentVolumeClaim']['claimName'] = 'langfuse-s3-stability-data'
             if kind == 'Deployment':
                 spec['replicas'] = 1
                 spec['strategy'] = {'type': 'Recreate'}
@@ -66,8 +72,13 @@ def bounded(documents):
                 if container.get('securityContext', {}).get('privileged'):
                     raise ValueError('privileged lab container is forbidden')
                 container['resources'] = budget('256Mi', '512Mi') if kind == 'Job' else budget('512Mi', '1Gi')
-                if name in {'homarr-workload', 'langfuse-redis', 'langfuse-s3-all-in-one'}:
+                if name in {'homarr-workload', 'langfuse-redis'}:
                     container['resources'] = budget('256Mi', '512Mi')
+                if name == 'langfuse-s3-all-in-one':
+                    container['resources'] = budget('768Mi', '1Gi')
+                    environment = container.setdefault('env', [])
+                    environment[:] = [item for item in environment if item['name'] != 'GOMEMLIMIT']
+                    environment.append({'name': 'GOMEMLIMIT', 'value': '800MiB'})
                 if name in {'langfuse-web', 'langfuse-worker'} and 'livenessProbe' in container:
                     container['startupProbe'] = copy.deepcopy(container['livenessProbe'])
                     container['startupProbe'].update(initialDelaySeconds=0, failureThreshold=60)
