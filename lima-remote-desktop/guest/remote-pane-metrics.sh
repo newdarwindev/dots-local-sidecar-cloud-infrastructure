@@ -9,6 +9,39 @@ cache_dir=${XDG_RUNTIME_DIR:-"$HOME/.cache"}/remote-pane-metrics
 mkdir -p -- "$cache_dir"
 cache="$cache_dir/$target"
 
+color_metrics() {
+    local field color percent
+    local -a fields
+    read -r -a fields <<< "$1"
+    for field in "${fields[@]}"; do
+        case "$field" in
+            ⚙️*) color='#89b4fa' ;;
+            ▰*) color='#94e2d5' ;;
+            🖥*) color='#74c7ec' ;;
+            🎮*) color='#cba6f7' ;;
+            🏃*) color='#f5c2e7' ;;
+            🌡️*) color='#89dceb' ;;
+            ♨️*) color='#fab387' ;;
+            🚨*) color='#f38ba8' ;;
+            🧪*) color='#a6e3a1' ;;
+            🗃️*) color='#f9e2af' ;;
+            🌿*) color='#94e2d5' ;;
+            🧱*) color='#fab387' ;;
+            💾*) color='#b4befe' ;;
+            *) color='#81859a' ;;
+        esac
+        if [[ $field =~ ^(⚙️|▰)([0-9]+)% ]]; then
+            percent=${BASH_REMATCH[2]}
+            if (( percent >= 95 )); then
+                color='#f38ba8'
+            elif (( percent >= 80 )); then
+                color='#fab387'
+            fi
+        fi
+        printf '#[fg=%s]%s ' "$color" "$field"
+    done
+}
+
 if [[ ${2:-} == --watch ]]; then
     pane=$3
     [[ $pane =~ ^%[0-9]+$ ]] || exit 1
@@ -26,7 +59,7 @@ if [[ ${2:-} == --watch ]]; then
         if (( now - attempted >= 10 )); then
             "$0" "$target" --poll 8>&- </dev/null >/dev/null 2>&1 &
         fi
-        metrics='⚙️ --  ▰ --'
+        metrics='⚙️-- ▰--/--G'
         elapsed=--
         icon=🔴
         if [[ -f $cache ]] && read -r updated metrics < "$cache"; then
@@ -50,7 +83,9 @@ if [[ ${2:-} == --watch ]]; then
         fi
         line="$metrics  $icon $elapsed"
         if [[ $line != "$previous" ]]; then
-            tmux set-option -p -t "$pane" @remote_metrics "$line"
+            styled="$(color_metrics "$metrics")#[default]$icon $elapsed"
+            tmux set-option -p -t "$pane" @remote_metrics "$line" \; \
+                set-option -p -t "$pane" @remote_metrics_styled "$styled"
             previous=$line
         fi
         sleep 0.25
@@ -103,7 +138,8 @@ cpu=$((100 * (busy2 - busy1) / (total2 - total1 + 1)))
 mem_total=$(awk '/^MemTotal:/ {print $2}' "${METRICS_PROC_ROOT:-/proc}/meminfo")
 mem_available=$(awk '/^MemAvailable:/ {print $2}' "${METRICS_PROC_ROOT:-/proc}/meminfo")
 mem=$((100 * (mem_total - mem_available) / mem_total))
-printf '⚙️%d%% ▰%d%%' "$cpu" "$mem"
+available_tenths=$(((mem_available * 10 + 524288) / 1048576))
+printf '⚙️%d%% ▰%d%%/%d.%dG' "$cpu" "$mem" "$((available_tenths / 10))" "$((available_tenths % 10))"
 
 if [[ $1 == compute ]]; then
     vms=$(ps -eo comm= | awk '/^qemu-system/ {n++} END {print n+0}')
@@ -153,7 +189,7 @@ elif [[ $1 == services ]]; then
         -- clickhouse-client --query 'SELECT count() FROM system.merges' 2>/dev/null) || merges=
     [[ $merges =~ ^[0-9]+$ ]] || merges=--
     disk=$(df -h --output=avail /var/lib/rancher/k3s/storage 2>/dev/null | awk 'NR==2 {print $1}')
-    printf ' %s%s 🧪%s🗃️%s🌿%s 🧱%s 💾%s' "$thermal_icon" "$temperature" \
+    printf ' %s%s 🧪%s 🗃️%s 🌿%s 🧱%s 💾%s' "$thermal_icon" "$temperature" \
         "$langfuse" "$clickhouse" "$weed" "$merges" "${disk:---}"
 fi
 REMOTE

@@ -100,6 +100,10 @@ This leaves the VM and its encrypted keyring available for recovery.
 
 ![Animated tmux pane headers driven by synthetic fixtures](docs/workbench.gif)
 
+The memory badge reads used percentage and available GiB. For example,
+`▰63%/5.9G` means 63% used with 5.9 GiB available. CPU and memory badges change
+to amber at 80% and red at 95%.
+
 The left pane displays NVMe temperature, Langfuse, ClickHouse and SeaweedFS
 readiness, active ClickHouse merges, and free space on the K3s data filesystem.
 The right pane displays running QEMU VMs, VRAM used out of total, and busy

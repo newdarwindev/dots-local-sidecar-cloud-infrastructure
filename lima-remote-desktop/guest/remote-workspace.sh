@@ -33,7 +33,7 @@ if ! tmux has-session -t '=remote-ssh' 2>/dev/null; then
 fi
 
 tmux set-option -t remote-ssh mouse on
-tmux set-window-option -t remote-ssh:Hosts pane-border-format ' #[fg=#a6e3a1,bold]#{s/@.*//:pane_title}#[fg=#9399b2]@#[fg=#89b4fa]#{s/^[^@]*@//:pane_title}#[default]  #[fg=#f9e2af]#{s/ [^ ]*$//:@remote_metrics} #[fg=#626674]#{s/^.* //:@remote_metrics}#[default] '
+tmux set-window-option -t remote-ssh:Hosts pane-border-format ' #[fg=#a6e3a1,bold]#{s/@.*//:pane_title}#[fg=#9399b2]@#[fg=#89b4fa]#{s/^[^@]*@//:pane_title}#[default]  #{s/ [^ ]*$//:@remote_metrics_styled} #[fg=#626674]#{s/^.* //:@remote_metrics_styled}#[default] '
 tmux set-window-option -t remote-ssh:Hosts window-size smallest
 while read -r pane host dead; do
     if [[ $dead == 1 && ( $host == "$left" || $host == "$right" ) ]]; then

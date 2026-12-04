@@ -139,7 +139,7 @@ def run(root, output, font_path, emoji_path, emoji_size):
                 env=env, text=True,
             )
             left, right = state.splitlines()
-            if "▰63%" in left and "🌡️54°" in left and "💾182G" in left:
+            if "▰63%/5.9G" in left and "🌡️54°" in left and "💾182G" in left:
                 events.add("services fresh")
             if "♨️85°" in left and "🌿❌" in left and "🧱5" in left:
                 events.add("service and temperature warnings")
@@ -185,6 +185,8 @@ def run(root, output, font_path, emoji_path, emoji_size):
         assert value in terminal, f"Missing from rendered tmux output: {value}"
     assert sum(frame in terminal for frame in "🕛🕒🕕🕘") >= 2, "No poll animation"
     assert "38;2;98;102;116" in terminal, "Elapsed time is not dark gray"
+    assert "38;2;148;226;213" in terminal, "Memory badge is missing its color"
+    assert "38;2;203;166;247" in terminal, "GPU badge is missing its color"
     assert len(frames) > 30, "Too few frames with both fixture hosts"
     output.parent.mkdir(parents=True, exist_ok=True)
     frames[0].save(output, save_all=True, append_images=frames[1:], optimize=True,

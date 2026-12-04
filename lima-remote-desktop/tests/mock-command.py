@@ -38,7 +38,9 @@ if command == "ssh":
     sensor = host_root / "hwmon0"
     sensor.mkdir(parents=True, exist_ok=True)
     (host_root / "stat").write_text("cpu 100 0 0 100 0 0 0 0 0 0\n")
-    (host_root / "meminfo").write_text(f"MemTotal: 100\nMemAvailable: {100 - sample['memory']}\n")
+    total_kib = 16 * 1024 * 1024
+    available_kib = total_kib * (100 - sample["memory"]) // 100
+    (host_root / "meminfo").write_text(f"MemTotal: {total_kib} kB\nMemAvailable: {available_kib} kB\n")
     for name, value in (("input", sample.get("temperature", 50)), ("max", 83), ("crit", 87)):
         (sensor / f"temp1_{name}").write_text(f"{value * 1000}\n")
     os.environ.update(
