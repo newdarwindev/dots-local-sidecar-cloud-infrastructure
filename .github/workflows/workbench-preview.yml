@@ -28,7 +28,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends tmux python3-pyte python3-pil fonts-dejavu-core fonts-noto-color-emoji
       - name: Test and record the mocked workbench
-        run: python3 lima-remote-desktop/tests/workbench-preview.py --output preview/workbench.gif
+        run: /usr/bin/python3 lima-remote-desktop/tests/workbench-preview.py --output preview/workbench.gif
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: workbench-preview
