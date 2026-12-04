@@ -20,7 +20,7 @@ import pyte
 from wcwidth import wcswidth
 
 HERE = Path(__file__).resolve().parent
-COLS, ROWS = 184, 12
+COLS, ROWS = 208, 12
 PALETTE = {"default": "#d8dee9", "black": "#191b25", "white": "#e5e9f0"}
 
 
@@ -167,8 +167,8 @@ def run(root, output, font_path, emoji_path, emoji_size):
                 titles.append(title)
                 headers.append((int(offset), int(pane_width), header))
             if titles == ["d@data.example.test", "d@compute.example.test"]:
-                if "✦Indexing…" in headers[0][2] and "✦Checking…" in headers[1][2]:
-                    events.add("stable hosts and shortened app titles")
+                if "✦Indexing data | audit" in headers[0][2] and "✦Checking runner state" in headers[1][2]:
+                    events.add("stable hosts and full app titles")
                 frames.append(render(screen, headers, font, emoji))
     finally:
         selector.close()
@@ -181,7 +181,7 @@ def run(root, output, font_path, emoji_path, emoji_size):
         os.waitpid(pid, 0)
     expected = {"services fresh", "service and temperature warnings", "stale",
                 "offline with last good readings", "recovered", "compute initial", "compute busy",
-                "stable hosts and shortened app titles"}
+                "stable hosts and full app titles"}
     assert expected <= events, f"Missing fixture behavior: {expected - events}"
     terminal = captured.decode(errors="replace")
     for value in ("demo@", ".example.test", "182G", "🔴", "🟡", "🟢", "177G"):

@@ -64,12 +64,9 @@ if [[ ${2:-} == --watch ]]; then
             $application_title == "$ssh_user" || $application_title == "$target" ]]; then
             application_title=
         fi
-        application_title=${application_title%% | *}
+        application_title=${application_title%" | $ssh_user"}
         # Titles come from programs in the SSH pane. Keep them as plain text.
         application_title=${application_title//[[:cntrl:]#]/}
-        if (( ${#application_title} > 8 )); then
-            application_title="${application_title:0:8}…"
-        fi
         if [[ $application_title != "$previous_title" ]]; then
             tmux set-option -p -t "$pane" @remote_app_title "$application_title"
             previous_title=$application_title

@@ -23,7 +23,7 @@ if command == "ssh":
     if "--" not in args:
         print(f"demo@{host}:~$\nSSH workbench preview\nSynthetic metrics from test fixtures.", flush=True)
         time.sleep(3)
-        title = {"rdp-left": "Indexing fixture data", "rdp-right": "Checking runner state"}[target]
+        title = {"rdp-left": "Indexing data | audit", "rdp-right": "Checking runner state"}[target]
         print(f"\033]2;{title} | demo\a", end="", flush=True)
         while True:
             time.sleep(60)
