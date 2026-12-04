@@ -1,0 +1,17 @@
+{
+  "rdp-left": [
+    {"cpu": 12, "memory": 63, "temperature": 54, "merges": 0, "disk": 182, "weed_ready": true},
+    {"cpu": 69, "memory": 78, "temperature": 85, "merges": 5, "disk": 178, "weed_ready": false},
+    null,
+    null,
+    null,
+    {"cpu": 38, "memory": 72, "temperature": 63, "merges": 1, "disk": 177, "weed_ready": true}
+  ],
+  "rdp-right": [
+    {"cpu": 24, "memory": 42, "vms": 3, "vram": 408, "busy": 1},
+    {"cpu": 56, "memory": 65, "vms": 5, "vram": 5190, "busy": 3},
+    {"cpu": 76, "memory": 72, "vms": 6, "vram": 7020, "busy": 4},
+    {"cpu": 43, "memory": 58, "vms": 5, "vram": 4596, "busy": 2},
+    {"cpu": 28, "memory": 49, "vms": 4, "vram": 2336, "busy": 1}
+  ]
+}

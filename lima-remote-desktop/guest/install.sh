@@ -10,7 +10,7 @@ sudo env DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommen
     xdotool xfce4 xfce4-terminal xserver-xorg
 
 install -d -m 700 "$HOME/.local/bin" "$HOME/.config/autostart" "$HOME/.config/lima-remote-desktop"
-for file in "$source_dir"/{desktop-preferences,rdp-dashboard-tile,rdp-login-dashboard,remote-ssh-session,remote-workspace}.sh; do
+for file in "$source_dir"/{desktop-preferences,rdp-dashboard-tile,rdp-login-dashboard,remote-pane-metrics,remote-ssh-session,remote-workspace}.sh; do
     name="${file##*/}"
     install -m 700 "$file" "$HOME/.local/bin/${name%.sh}"
 done

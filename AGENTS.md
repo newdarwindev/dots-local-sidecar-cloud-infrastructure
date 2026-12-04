@@ -8,3 +8,7 @@ Read the [product goals and specification map](specs/product/README.md) before c
 - Keep this public repository generic: no host addresses, account identifiers, secret material, raw conversations or private receipts.
 - Preserve existing queues, histories, data, authentication and unrelated pipelines. Specifications describe goals, not permission to deploy, enroll, widen capture, rotate credentials or run recovery.
 - Update the relevant story's evidence and remaining gaps when implementing it. Do not duplicate operational instructions here.
+
+## Workflows
+
+![SSH Workbench preview](https://github.com/newdarwindev/dots-local-sidecar-cloud-infrastructure/actions/workflows/workbench-preview.yml/badge.svg) [SSH Workbench preview](https://github.com/newdarwindev/dots-local-sidecar-cloud-infrastructure/actions/workflows/workbench-preview.yml)

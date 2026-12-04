@@ -1,0 +1,164 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+target=${1:-}
+[[ $target =~ ^[a-zA-Z0-9][a-zA-Z0-9._-]*$ ]] || exit 0
+
+umask 077
+cache_dir=${XDG_RUNTIME_DIR:-"$HOME/.cache"}/remote-pane-metrics
+mkdir -p -- "$cache_dir"
+cache="$cache_dir/$target"
+
+if [[ ${2:-} == --watch ]]; then
+    pane=$3
+    [[ $pane =~ ^%[0-9]+$ ]] || exit 1
+    exec 8>"$cache.watch.${pane#%}.lock"
+    flock -n 8 || exit 0
+    frames=(🕛 🕒 🕕 🕘)
+    frame=0
+    previous=
+    while [[ $(tmux display-message -p -t "$pane" '#{@remote_target}') == "$target" ]]; do
+        now=$(date +%s)
+        attempted=0
+        if [[ -f $cache.attempt ]]; then
+            read -r attempted < "$cache.attempt" || attempted=0
+        fi
+        if (( now - attempted >= 10 )); then
+            "$0" "$target" --poll 8>&- </dev/null >/dev/null 2>&1 &
+        fi
+        metrics='⚙️ --  ▰ --'
+        elapsed=--
+        icon=🔴
+        if [[ -f $cache ]] && read -r updated metrics < "$cache"; then
+            age=$((now > updated ? now - updated : 0))
+            if (( age < 60 )); then
+                elapsed="${age}s"
+            else
+                printf -v elapsed '%dm%02ds' "$((age / 60))" "$((age % 60))"
+            fi
+            if (( age < 15 )); then
+                icon=🟢
+            elif (( age < 35 )); then
+                icon=🟡
+            fi
+        fi
+        if ! flock -n "$cache.lock" true; then
+            icon=${frames[frame]}
+            frame=$(((frame + 1) % ${#frames[@]}))
+        else
+            frame=0
+        fi
+        line="$metrics  $icon $elapsed"
+        if [[ $line != "$previous" ]]; then
+            tmux set-option -p -t "$pane" @remote_metrics "$line"
+            previous=$line
+        fi
+        sleep 0.25
+    done
+    exit 0
+fi
+
+if [[ ${2:-} != --poll ]]; then
+    exit 2
+fi
+
+# Several tmux clients can request the same target at once.
+exec 9>"$cache.lock"
+flock -n 9 || exit 0
+now=$(date +%s)
+attempted=0
+if [[ -f $cache.attempt ]]; then
+    read -r attempted < "$cache.attempt" || attempted=0
+fi
+(( now - attempted >= 10 )) || exit 0
+printf '%s\n' "$now" > "$cache.attempt"
+
+# Give fast polls enough time to show several animation frames.
+sleep 0.8 &
+animation_delay=$!
+config="${XDG_CONFIG_HOME:-$HOME/.config}/lima-remote-desktop/ssh-metrics.conf"
+if [[ -r $config ]]; then
+    source "$config"
+fi
+args=(generic)
+if [[ $target == "${SSH_RIGHT_TARGET:-rdp-right}" ]]; then
+    args=(compute)
+elif [[ $target == "${SSH_LEFT_TARGET:-rdp-left}" ]]; then
+    args=(services "${METRICS_NAMESPACE:-default}" "${LANGFUSE_WEB_PREFIX:-langfuse-web-}"
+        "${CLICKHOUSE_POD:-langfuse-clickhouse-0-0-0}" "${WEED_PREFIX:-langfuse-s3-all-in-one-}")
+fi
+for arg in "${args[@]}"; do
+    [[ $arg =~ ^[a-zA-Z0-9][a-zA-Z0-9._-]*$ ]] || exit 2
+done
+output=$(timeout 6 ssh -T -o BatchMode=yes -o ConnectTimeout=3 \
+    -o ConnectionAttempts=1 -o StrictHostKeyChecking=yes -- "$target" "bash -se -- ${args[*]}" 2>/dev/null <<'REMOTE'
+read -r _ user nice system idle iowait irq softirq steal _ < "${METRICS_PROC_ROOT:-/proc}/stat"
+busy1=$((user + nice + system + irq + softirq + steal))
+total1=$((busy1 + idle + iowait))
+sleep 0.2
+read -r _ user nice system idle iowait irq softirq steal _ < "${METRICS_PROC_ROOT:-/proc}/stat"
+busy2=$((user + nice + system + irq + softirq + steal))
+total2=$((busy2 + idle + iowait))
+cpu=$((100 * (busy2 - busy1) / (total2 - total1 + 1)))
+mem_total=$(awk '/^MemTotal:/ {print $2}' "${METRICS_PROC_ROOT:-/proc}/meminfo")
+mem_available=$(awk '/^MemAvailable:/ {print $2}' "${METRICS_PROC_ROOT:-/proc}/meminfo")
+mem=$((100 * (mem_total - mem_available) / mem_total))
+printf '⚙️%d%% ▰%d%%' "$cpu" "$mem"
+
+if [[ $1 == compute ]]; then
+    vms=$(ps -eo comm= | awk '/^qemu-system/ {n++} END {print n+0}')
+    gpu=$(timeout 1.5 nvidia-smi --query-gpu=memory.used,memory.total --format=csv,noheader,nounits |
+        awk -F, 'NF==2 {u+=$1; t+=$2} END {if (t) printf "%.1f/%.0fG", u/1024,t/1024}')
+    fleet="$HOME/.local/state/runspindle-fleet/fleet.sqlite"
+    slots=$(find "${METRICS_RUNNER_SLOTS:-/var/lib/runspindle-fleet/slots}" -mindepth 1 -maxdepth 1 -type d -printf '%f\n' |
+        awk '/^[0-9]+$/ {n++} END {if(n) print n}')
+    busy=$(timeout 1 sqlite3 -readonly "$fleet" "
+        SELECT count(*) FROM resources
+        WHERE phase != 'destroyed' AND json_extract(details, '$.job_observation.status') = 'in_progress';
+    " 2>/dev/null) || busy=
+    printf ' 🖥%s 🎮%s 🏃%s/%s' "$vms" "${gpu:---}" "${busy:---}" "${slots:---}"
+elif [[ $1 == services ]]; then
+    temperature=--
+    thermal_icon=🌡️
+    for sensor in "${METRICS_NVME_ROOT:-/sys/class/nvme/nvme0}"/hwmon* "${METRICS_NVME_ROOT:-/sys/class/nvme/nvme0}"/device/hwmon/hwmon*; do
+        [[ -r $sensor/temp1_input ]] || continue
+        read -r raw < "$sensor/temp1_input"
+        read -r warning < "$sensor/temp1_max" || warning=0
+        read -r critical < "$sensor/temp1_crit" || critical=0
+        temperature="$((raw / 1000))°"
+        if (( critical > 0 && raw >= critical )); then
+            thermal_icon=🚨
+        elif (( warning > 0 && raw >= warning )); then
+            thermal_icon=♨️
+        fi
+        break
+    done
+
+    namespace=$2
+    workload_status() {
+        awk -v prefix="$1" '
+            $1 ~ prefix && $3 != "Completed" {
+                split($2, ready, "/")
+                if ($3 == "Running" && ready[1] == ready[2] && ready[2] > 0) ok++
+                else failed++
+            }
+            END {print ok && !failed ? "✅" : ok ? "⚠️" : failed ? "❌" : "❔"}
+        ' <<< "$pods"
+    }
+    pods=$(kubectl -n "$namespace" get pods --no-headers --request-timeout=1s 2>/dev/null) || pods=
+    langfuse=$(workload_status "^$3")
+    clickhouse=$(workload_status "^$4$")
+    weed=$(workload_status "^$5")
+    merges=$(timeout 2 kubectl -n "$namespace" exec "$4" -c clickhouse-server \
+        -- clickhouse-client --query 'SELECT count() FROM system.merges' 2>/dev/null) || merges=
+    [[ $merges =~ ^[0-9]+$ ]] || merges=--
+    disk=$(df -h --output=avail /var/lib/rancher/k3s/storage 2>/dev/null | awk 'NR==2 {print $1}')
+    printf ' %s%s 🧪%s🗃️%s🌿%s 🧱%s 💾%s' "$thermal_icon" "$temperature" \
+        "$langfuse" "$clickhouse" "$weed" "$merges" "${disk:---}"
+fi
+REMOTE
+) || output=
+wait "$animation_delay"
+[[ $output =~ ^⚙️[0-9]+%\ ▰[0-9]+% && $output != *[[:cntrl:]#]* ]] || exit 0
+printf '%s %s\n' "$(date +%s)" "$output" > "$cache.tmp"
+mv -f -- "$cache.tmp" "$cache"

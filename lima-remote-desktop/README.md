@@ -95,3 +95,46 @@ To stop future automatic keyring unlocks, unload the user LaunchAgent with
 `launchctl bootout "gui/$(id -u)/local.lima.remote-desktop.keyring"` and remove
 its `local.lima.remote-desktop.keyring.plist` from `~/Library/LaunchAgents`.
 This leaves the VM and its encrypted keyring available for recovery.
+
+## SSH pane metrics
+
+![Animated tmux pane headers driven by synthetic fixtures](docs/workbench.gif)
+
+The left pane displays NVMe temperature, Langfuse, ClickHouse and SeaweedFS
+readiness, active ClickHouse merges, and free space on the K3s data filesystem.
+The right pane displays running QEMU VMs, VRAM used out of total, and busy
+Runspindle jobs out of local slots. ✅ means ready, ⚠️ partially ready, ❌
+unhealthy, and ❔ unknown. The separate SSH indicator counts seconds since the
+last successful poll, uses 🟢 / 🟡 / 🔴 for freshness, and rotates through clock
+emoji during the poll. Unavailable values display `--`.
+
+The guest uses the SSH aliases `rdp-left` and `rdp-right` by default. Override
+aliases or Kubernetes workload names in the guest user's private
+`~/.config/lima-remote-desktop/ssh-metrics.conf`, a trusted shell config:
+
+```sh
+SSH_LEFT_TARGET=rdp-left
+SSH_RIGHT_TARGET=rdp-right
+METRICS_NAMESPACE=default
+LANGFUSE_WEB_PREFIX=langfuse-web-
+CLICKHOUSE_POD=langfuse-clickhouse-0-0-0
+WEED_PREFIX=langfuse-s3-all-in-one-
+```
+
+Keep local names, addresses and credentials outside the checkout. Configure
+SSH keys and verified host keys for unattended polling. On a Lima network that
+resolves the hostnames over IPv4, set `AddressFamily inet` on the two SSH
+aliases if dual-stack lookup stalls. Workload probes use the SSH user's existing
+Kubernetes access. The runner badge reads local fleet state through SQLite in
+read-only mode. The NVMe badge uses the controller's published thresholds.
+
+To exercise the real tmux workbench with mocked SSH and remote commands, run
+the fixture test on Ubuntu with `tmux`, `python3-pyte`, `python3-pil`,
+`fonts-dejavu-core`, and `fonts-noto-color-emoji` installed:
+
+```sh
+python3 lima-remote-desktop/tests/workbench-preview.py --output /tmp/workbench.gif
+```
+
+The GitHub workflow runs this test, uploads the recording, and updates the
+README image on branch builds. The recording includes only synthetic fixtures.

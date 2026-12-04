@@ -17,6 +17,13 @@ remains separate. GitHub workflows remain owner-paused. The production deploymen
 gate is disabled; the separate [synthetic lab](application-infrastructure/lab/README.md)
 provides an explicit bounded setup path.
 
+## SSH Workbench preview
+
+The animation shows the two tmux pane headers with synthetic CPU, memory, VM,
+runner, and application readings. See the [Lima setup and badge guide](lima-remote-desktop/README.md).
+
+![Animated SSH Workbench preview with changing fixture readings](lima-remote-desktop/docs/workbench.gif)
+
 ## Use only the references needed for your stage
 
 | Task | Reference |
