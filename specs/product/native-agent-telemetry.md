@@ -34,3 +34,7 @@ Open gates include authoritative policy provenance, fresh-session/fork handling,
 ## Completion and maintenance
 
 For an implementation change, record source and installed hashes, exact producer versions, input IDs, test commands/results, failed and unrun controls, cleanup and rollback. Run the applicable [Docker validation scope](../../validation/README.md); do not substitute documentation checks for it. Use synthetic data for qualification and preserve histories, keys, queues and databases. Any live enrollment or outage/recovery exercise needs its own authorized scope.
+
+The [single-ingress acceptance candidate](../../application-infrastructure/lab/single-ingress-candidate.md)
+adds a synthetic exact-readback oracle for host/route, physical duplicates and
+partial-success recovery. It is not a validated receiver, queue or cutover.
