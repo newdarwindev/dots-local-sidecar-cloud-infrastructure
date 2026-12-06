@@ -113,9 +113,26 @@ class StrixRouteTests(unittest.TestCase):
                 fixture.received.put(('disconnected', {}, {}))
                 request.close_connection = True
                 return
+            if self.sink_result == 'partial':
+                payload = request.rfile.read(int(request.headers['Content-Length']))
+                if request.headers.get('Content-Encoding') == 'gzip':
+                    payload = gzip.decompress(payload)
+                envelope = json.loads(payload)
+                spans = envelope['resourceSpans'][0]['scopeSpans'][0]['spans']
+                self.sink_accepted.extend(span['spanId'] for span in spans if not span.get('parentSpanId'))
+                fixture.received.put((request.path, dict(request.headers), envelope))
+                payload = json.dumps({'partialSuccess': {'rejectedSpans': '1',
+                                                          'errorMessage': 'synthetic rejected child'}}).encode()
+                request.send_response(200)
+                request.send_header('Content-Type', 'application/json')
+                request.send_header('Content-Length', str(len(payload)))
+                request.end_headers()
+                request.wfile.write(payload)
+                return
             original_post(request)
 
         self.sink_result = 'success'
+        self.sink_accepted = []
         handler.do_POST = controlled_post
         self.listen = harness.port()
         config = yaml.safe_load(TEMPLATE.read_text())
@@ -173,7 +190,7 @@ class StrixRouteTests(unittest.TestCase):
         try:
             conn.request('POST', path, data, headers)
             response = conn.getresponse()
-            response.read()
+            self.last_response = response.read()
             return response.status
         finally:
             conn.close()
@@ -228,6 +245,19 @@ class StrixRouteTests(unittest.TestCase):
         self.assertEqual(self.request(path='/api/public/media'), 404)
         self.assertEqual(self.request(path='/v1/traces'), 404)
         self.no_capture()
+
+    def test_partial_success_cannot_establish_full_delivery(self):
+        self.sink_result = 'partial'
+        self.assertEqual(self.request(), 200)
+        relay_receipt = json.loads(self.last_response)
+        # This version's receiver does not relay the downstream rejection count.
+        self.assertFalse(relay_receipt.get('partialSuccess', {}).get('rejectedSpans'))
+        sent = self.captured()['resourceSpans'][0]['scopeSpans'][0]['spans']
+        self.assertEqual([span['spanId'] for span in sent], ['2' * 16, '3' * 16])
+        self.assertEqual(self.sink_accepted, ['2' * 16])
+        self.no_capture()
+        print('LIMITATION VERIFIED: Collector returned clean HTTP 200 after one child was rejected.',
+              flush=True)
 
     def test_lost_response_does_not_replay_in_collector(self):
         self.sink_result = 'disconnect'

@@ -23,7 +23,10 @@ The exporter has no retry or asynchronous queue. A successful downstream
 HTTP response is not proof of storage; on a lost or partial response the
 sender's write outcome is unknown. Before retrying, reconcile the exact
 trace and observation IDs against sender and ingress attempts and independent
-storage readback. Do not replay a live queue merely to prove that the route works.
+storage readback. Do not replay a live queue merely to prove that the route works. The pinned Collector can acknowledge HTTP 200 without forwarding a
+downstream partial-rejection count. Treat the synthetic root-only acceptance
+as incomplete, never as verified delivery. The installed Stop hook and queue
+scanner must be checked separately for receipt and retry behavior.
 
 ## Verification and cutover gates
 
