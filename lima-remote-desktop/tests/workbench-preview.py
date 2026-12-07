@@ -21,6 +21,12 @@ from wcwidth import wcswidth
 
 HERE = Path(__file__).resolve().parent
 COLS, ROWS = 208, 12
+# Keep the same terminal columns and content; give the glyphs more room.
+FONT_PX = 16
+CELL_WIDTH, CELL_HEIGHT = 10, 23
+BODY_TOP, BORDER_Y = 38, 49
+HEADER_HEIGHT = 59
+FRAME_HOLD_MS = 200
 PALETTE = {"default": "#d8dee9", "black": "#191b25", "white": "#e5e9f0"}
 
 
@@ -40,15 +46,15 @@ def draw_glyph(image, draw, position, text, font, emoji, color):
         box = glyph.getbbox()
         if box:
             glyph = glyph.crop(box)
-            glyph.thumbnail((16, 16), Image.Resampling.LANCZOS)
+            glyph.thumbnail((20, 20), Image.Resampling.LANCZOS)
             image.paste(glyph, position, glyph)
             return
     draw.text(position, text, font=font, fill=color)
 
 
 def render(screen, headers, font, emoji):
-    width, height = 8, 19
-    image = Image.new("RGB", (COLS * width + 20, 7 * height + 48), "#191b25")
+    width, height = CELL_WIDTH, CELL_HEIGHT
+    image = Image.new("RGB", (COLS * width + 20, 7 * height + HEADER_HEIGHT), "#191b25")
     draw = ImageDraw.Draw(image)
     draw.text((12, 8), "SSH Workbench  /  synthetic fixture playback", font=font, fill="#a9b1c7")
     # The terminal parser and tmux can disagree about the width of an emoji.
@@ -56,7 +62,7 @@ def render(screen, headers, font, emoji):
     for start, pane_width, header in headers:
         pixel = 10 + start * width
         right = pixel + pane_width * width
-        draw.line((pixel, 41, right, 41), fill="#4e5368")
+        draw.line((pixel, BORDER_Y, right, BORDER_Y), fill="#4e5368")
         color = PALETTE["default"]
         for part in re.split(r"(#\[[^\]]+\])", header):
             if part.startswith("#["):
@@ -67,14 +73,14 @@ def render(screen, headers, font, emoji):
                 advance = width * max(1, wcswidth(glyph))
                 if pixel + advance > right:
                     break
-                draw.rectangle((pixel, 31, pixel + advance - 1, 48), fill="#191b25")
-                draw_glyph(image, draw, (pixel, 31), glyph, font, emoji, color)
+                draw.rectangle((pixel, BODY_TOP, pixel + advance - 1, HEADER_HEIGHT - 1), fill="#191b25")
+                draw_glyph(image, draw, (pixel, BODY_TOP), glyph, font, emoji, color)
                 pixel += advance
     for row in range(1, 7):
         for col, cell in screen.buffer[row].items():
             if not cell.data or cell.data == " " or col >= COLS:
                 continue
-            pos = (10 + col * width, 31 + row * height)
+            pos = (10 + col * width, BODY_TOP + row * height)
             color = PALETTE.get(cell.fg, cell.fg)
             if len(color) == 6 and all(char in "0123456789abcdef" for char in color):
                 color = "#" + color
@@ -119,7 +125,8 @@ def run(root, output, font_path, emoji_path, emoji_size):
     selector.register(fd, selectors.EVENT_READ)
     frames = []
     captured = bytearray()
-    font = ImageFont.truetype(font_path, 13)
+    font = ImageFont.truetype(font_path, FONT_PX)
+    assert font.getlength("M") <= CELL_WIDTH, "The capture font does not fit one terminal cell"
     emoji = ImageFont.truetype(emoji_path, emoji_size)
     events = set()
     start = time.monotonic()
@@ -193,7 +200,16 @@ def run(root, output, font_path, emoji_path, emoji_size):
     assert len(frames) > 30, "Too few frames with both fixture hosts"
     output.parent.mkdir(parents=True, exist_ok=True)
     frames[0].save(output, save_all=True, append_images=frames[1:], optimize=True,
-                   duration=110, loop=0)
+                   duration=FRAME_HOLD_MS, loop=0)
+    with Image.open(output) as recording:
+        assert recording.size == (COLS * CELL_WIDTH + 20, 7 * CELL_HEIGHT + HEADER_HEIGHT)
+        total_ms = 0
+        for i in range(recording.n_frames):
+            recording.seek(i)
+            hold_ms = recording.info["duration"]
+            assert hold_ms >= FRAME_HOLD_MS, f"GIF frame {i} plays too quickly: {hold_ms} ms"
+            total_ms += hold_ms
+        assert total_ms == len(frames) * FRAME_HOLD_MS, "GIF frame timing was not preserved"
     print("Verified live tmux rendering:", ", ".join(sorted(events)))
 
 
