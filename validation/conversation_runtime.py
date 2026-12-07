@@ -151,6 +151,37 @@ class ConversationTests(unittest.TestCase):
                 _, _, spans = self.collect(payload)
                 self.assertEqual(spans, [])
 
+    def test_strix_projected_ingress_mixed_exact_ids(self):
+        # Reuse the deployed-policy renderer at the projected ingress boundary.
+        # This test neither runs the Strix transport nor infers sender authority
+        # from caller-supplied IDs; UNKNOWN also models a withheld fork.
+        cases = [
+            ('a', fixture()),
+            ('b', fixture(UNKNOWN)),
+            ('c', fixture(start=CUTOFF - 1)),
+            ('d', fixture(RECOVERY)),
+            ('e', fixture(**{P + 'metadata.codex.thread_id': UNKNOWN})),
+            ('f', fixture(kind='generation')),
+        ]
+        payload = fixture()
+        sink_input = payload['resourceSpans'][0]['scopeSpans'][0]['spans']
+        sink_input.clear()
+        for marker, row in cases:
+            span = row['resourceSpans'][0]['scopeSpans'][0]['spans'][0]
+            span.update(traceId=marker * 32, spanId=marker * 16)
+            sink_input.append(span)
+        status, documents, spans = self.collect(payload)
+        self.assertEqual(status, 200)
+        self.assertEqual([(s['traceId'], s['spanId']) for s in spans],
+                         [('a' * 32, 'a' * 16)])
+        attrs = {item['key']: item['value']['stringValue'] for item in spans[0]['attributes']}
+        self.assertEqual(attrs, {'session.id': FRESH, P + 'type': 'agent',
+                                 P + 'input': 'hello <secret excluded>',
+                                 P + 'output': 'answer <secret excluded>'})
+        encoded = json.dumps(documents)
+        for forbidden in (CANARY, 'schemaUrl', '"events"', '"links"'):
+            self.assertNotIn(forbidden, encoded)
+
     def test_exact_plugin_names_reject_subagents_tools_and_internal_spans(self):
         for kind, name in [('agent', 'Codex Subagent Turn'), ('generation', 'LLM Subagent'),
                            ('span', 'Codex Turn'), ('tool', 'LLM'), ('agent', 'LLM'),

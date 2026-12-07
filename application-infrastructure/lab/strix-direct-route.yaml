@@ -1,0 +1,66 @@
+receivers:
+  otlp/strix:
+    protocols:
+      http:
+        endpoint: STRIX_LISTEN
+        traces_url_path: /api/public/otel/v1/traces
+        tls:
+          cert_file: STRIX_SERVER_CERT
+          key_file: STRIX_SERVER_KEY
+          # Trust exactly the Strix leaf, not the fleet CA.
+          client_ca_file: STRIX_CLIENT_LEAF
+          min_version: "1.3"
+        auth:
+          authenticator: basicauth/strix-project
+processors:
+  memory_limiter:
+    check_interval: 1s
+    limit_mib: 128
+    spike_limit_mib: 32
+  transform/strix-host:
+    error_mode: propagate
+    trace_statements:
+      - context: resource
+        statements:
+          - delete_key(resource.attributes, "private.host_auth")
+          - delete_key(resource.attributes, "langfuse.observation.metadata.codex.host")
+      - context: scope
+        statements:
+          - delete_key(scope.attributes, "private.host_auth")
+          - delete_key(scope.attributes, "langfuse.observation.metadata.codex.host")
+      - context: span
+        statements:
+          - delete_key(span.attributes, "private.host_auth")
+          - set(span.attributes["langfuse.observation.metadata.codex.host"], "kali-strix1")
+extensions:
+  basicauth/strix-project:
+    htpasswd:
+      inline: "${env:STRIX_INTAKE_HTPASSWD}"
+exporters:
+  otlphttp/strix-project:
+    traces_endpoint: STRIX_UPSTREAM
+    encoding: json
+    tls:
+      ca_file: STRIX_UPSTREAM_CA
+      min_version: "1.3"
+    headers:
+      Authorization: "${env:STRIX_UPSTREAM_AUTH}"
+      x-langfuse-ingestion-version: "4"
+    timeout: 4s
+    # One forwarding attempt. Existing sender owns retry/reconciliation.
+    retry_on_failure:
+      enabled: false
+    sending_queue:
+      enabled: false
+service:
+  extensions:
+    - basicauth/strix-project
+  pipelines:
+    traces/strix:
+      receivers:
+        - otlp/strix
+      processors:
+        - memory_limiter
+        - transform/strix-host
+      exporters:
+        - otlphttp/strix-project

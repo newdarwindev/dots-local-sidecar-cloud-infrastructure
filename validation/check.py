@@ -42,6 +42,7 @@ def main():
         return
     if args.stage == 'collector-runtime':
         run(ROOT, sys.executable, 'validation/collector_runtime.py')
+        run(ROOT, sys.executable, 'validation/strix_direct_route_runtime.py')
         run(ROOT, sys.executable, 'validation/conversation_runtime.py')
         run(ROOT, sys.executable, 'validation/native_message_runtime.py')
         run(ROOT, sys.executable, 'validation/central_native_message_runtime.py')

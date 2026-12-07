@@ -29,8 +29,14 @@ The dashboard consumes sanitized evidence; it does not establish enrollment perm
 
 Source validators and isolated serial-route controls exist, including the [separate integration qualification](https://github.com/newdarwindev/dots-local-sidecar-cloud-infrastructure/commit/b7d8c30f418c97dada23bc256cf681741c91c6f5). These are bounded evidence, not all-session coverage, exactly-once delivery, live lifecycle recovery or automatic acceptance of a particular machine.
 
+The [macOS native diagnostics exporter split](../../application-infrastructure/runbooks/mac-native-diagnostic-transport.md) records the isolated JSON transport correction for host projection. Its synthetic configuration tests do not qualify other hosts, other route classes, rollout, or stored records.
+
 Open gates include authoritative policy provenance, fresh-session/fork handling, real producer batching, production-route payload acceptance and device-specific qualification. Unsupported source surfaces stay unavailable.
 
 ## Completion and maintenance
 
 For an implementation change, record source and installed hashes, exact producer versions, input IDs, test commands/results, failed and unrun controls, cleanup and rollback. Run the applicable [Docker validation scope](../../validation/README.md); do not substitute documentation checks for it. Use synthetic data for qualification and preserve histories, keys, queues and databases. Any live enrollment or outage/recovery exercise needs its own authorized scope.
+
+The [single-ingress acceptance candidate](../../application-infrastructure/lab/single-ingress-candidate.md)
+adds a synthetic exact-readback oracle for host/route, physical duplicates and
+partial-success recovery. It is not a validated receiver, queue or cutover.
