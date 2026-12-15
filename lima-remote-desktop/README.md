@@ -83,7 +83,9 @@ limactl restart remote-desktop
 Enrollment prompts without echo and saves the two items in the encrypted guest
 Login collection. The Mac's login keychain keeps the independent unlock secret
 under `Lima.remote-desktop.login`. The user LaunchAgent unlocks the collection
-at most once per guest desktop session while the Mac keychain is available.
+once per active, unlocked Xfce login and keyring service instance while the
+Mac keychain is available. If GNOME Keyring restarts, the agent recognizes
+the new service instance and can restore access on its next 10-second check.
 The guest signs in automatically, and FreeRDP reads the passwords via standard
 input using the configured certificate pins. Lima ignores guest port forwards,
 including the dashboard's loopback SSH tunnel. Keep local targets, SSH keys,
@@ -91,10 +93,16 @@ keyring files, and VM state outside Git.
 
 While the login keyring is locked, the desktop shows a waiting message without
 taking keyboard focus from SSH. The dashboard waits for unlock before starting
-either RDP client. If the keyring locks again during the same login, the Mac
-agent honors the one-unlock limit. Unlock through the guest's normal keyring
-interface or save your work and start a new graphical login. Signing out may
-terminate SSH processes associated with that login.
+either RDP client. A manual lock during the same service instance stays in
+effect. Unlock through the guest's normal keyring interface or save your work
+and start a new graphical login. Signing out may terminate SSH processes
+associated with that login.
+
+For an existing enrollment, install the matching guest dashboard scripts and
+`secret-service.py` as `~/.local/bin/lima-rdp-secret-service` (mode 0700).
+Run `/usr/bin/python3 keyring.py install-agent` on the Mac to refresh the agent
+without repeating enrollment. A legacy marker allows recovery only if the
+service started after that marker was written.
 
 An RDP disconnection retries only the affected tile after 10 seconds. Each
 tile keeps its current log and one rotated log of up to 1 MiB each. For
@@ -183,6 +191,7 @@ writable absolute PNG path to check frame colors and save screenshots.
 
 ```sh
 python3 lima-remote-desktop/tests/test_workbench.py
+python3 lima-remote-desktop/tests/test_keyring_agent.py
 PREVIEW_PNG=/tmp/desktop.png bash lima-remote-desktop/tests/desktop-smoke.sh 1365x769
 ```
 

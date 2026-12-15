@@ -44,12 +44,15 @@ keyring_ready() {
         /org/freedesktop/secrets/collection/login org.freedesktop.Secret.Collection Locked 2>/dev/null) == 'b false' ]]
 }
 
-# Poll once for both clients. No lookup or login attempts while locked.
-if ! keyring_ready; then
-    show_status locked
-    until keyring_ready; do sleep 3; done
-    hide_status
-fi
+# Share the lock with the Mac agent, including during initial login.
+exec 8>"$runtime_dir/keyring.lock"
+until flock -n 8 && keyring_ready; do
+    flock -u 8
+    if [[ -z $status_pid ]]; then show_status locked; fi
+    sleep 3
+done
+exec 8>&-
+hide_status
 
 cleanup_connection() {
     local child

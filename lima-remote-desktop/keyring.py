@@ -5,6 +5,7 @@ import getpass
 import json
 import os
 import plistlib
+import re
 import secrets
 import shutil
 import subprocess
@@ -15,33 +16,57 @@ INSTANCE = "remote-desktop"
 SERVICE = f"Lima.{INSTANCE}.login".encode()
 LABEL = f"local.lima.{INSTANCE}.keyring"
 GUEST_TOOL = 'exec "$HOME/.local/bin/lima-rdp-secret-service" "$@"'
-SESSION_STATE = """
+# The login and daemon must still match when the Mac returns with the unlock
+# request. Avoid racing the dashboard's own short-lived D-Bus clients.
+SESSION_CHECK = """
 set -eu
-user=$(id -un)
-export XDG_RUNTIME_DIR="/run/user/$(id -u)"
+umask 077
+XDG_RUNTIME_DIR="/run/user/$(id -u)"
+export XDG_RUNTIME_DIR
 export DBUS_SESSION_BUS_ADDRESS="unix:path=$XDG_RUNTIME_DIR/bus"
+install -d -m 700 "$XDG_RUNTIME_DIR/rdp-login-dashboard"
+exec 8>"$XDG_RUNTIME_DIR/rdp-login-dashboard/keyring.lock"
+flock -n 8 || exit 0
 desktop=$(loginctl show-seat seat0 -p ActiveSession --value)
-[ -n "$desktop" ] || exit 0
-[ "$(loginctl show-session "$desktop" -p Name --value)" = "$user" ] || exit 0
+[[ $desktop =~ ^[a-zA-Z0-9]+$ ]] || exit 0
+[ "$(loginctl show-session "$desktop" -p Name --value)" = "$(id -un)" ] || exit 0
 [ "$(loginctl show-session "$desktop" -p Type --value)" = x11 ] || exit 0
+[ "$(loginctl show-session "$desktop" -p LockedHint --value)" = no ] || exit 0
+daemon=$(systemctl --user show gnome-keyring-daemon.service -p InvocationID --value)
+[[ $daemon =~ ^[0-9a-f]{32}$ ]] || exit 0
 marker="$XDG_RUNTIME_DIR/rdp-dashboard-unlocked-$desktop"
-[ ! -e "$marker" ] || exit 0
-locked=$(busctl --user get-property org.freedesktop.secrets /org/freedesktop/secrets/collection/login org.freedesktop.Secret.Collection Locked)
-if [ "$locked" = "b false" ]; then
-    install -m 600 /dev/null "$marker"
-else
-    printf '%s' "$desktop"
+if [ -e "$marker" ]; then
+    previous=$(cat "$marker")
+    [ "$previous" != "$daemon" ] || exit 0
+    if [ -z "$previous" ]; then
+        # Legacy markers have no ID. Require a demonstrably newer service.
+        started=$(LC_ALL=C systemctl --user show gnome-keyring-daemon.service -p ActiveEnterTimestamp --value)
+        [ -n "$started" ] || exit 0
+        [ "$(LC_ALL=C date -d "$started" +%s)" -gt "$(stat -c %Y "$marker")" ] || exit 0
+    fi
 fi
+keyring_state() {
+    busctl --user --timeout=2s get-property org.freedesktop.secrets \
+        /org/freedesktop/secrets/collection/login org.freedesktop.Secret.Collection Locked
+}
+mark_unlocked() {
+    printf '%s' "$daemon" > "$marker.tmp"
+    mv -f "$marker.tmp" "$marker"
+}
 """
-UNLOCK = """
-set -eu
-export XDG_RUNTIME_DIR="/run/user/$(id -u)"
-export DBUS_SESSION_BUS_ADDRESS="unix:path=$XDG_RUNTIME_DIR/bus"
-[ "$(loginctl show-seat seat0 -p ActiveSession --value)" = "$1" ] || exit 1
-"$HOME/.local/bin/lima-rdp-secret-service" unlock
-locked=$(busctl --user get-property org.freedesktop.secrets /org/freedesktop/secrets/collection/login org.freedesktop.Secret.Collection Locked)
-[ "$locked" = "b false" ]
-install -m 600 /dev/null "$XDG_RUNTIME_DIR/rdp-dashboard-unlocked-$1"
+SESSION_STATE = SESSION_CHECK + """
+case "$(keyring_state)" in
+    'b false') mark_unlocked ;;
+    'b true') printf '%s:%s' "$desktop" "$daemon" ;;
+esac
+"""
+UNLOCK = SESSION_CHECK + """
+[ "$desktop:$daemon" = "$1" ] || exit 1
+if [ "$(keyring_state)" = 'b true' ]; then
+    "$HOME/.local/bin/lima-rdp-secret-service" unlock
+fi
+[ "$(keyring_state)" = 'b false' ] || exit 1
+mark_unlocked
 """
 
 
@@ -98,12 +123,12 @@ def unlock(lima):
     guest = guest_command(lima)
     result = subprocess.run(guest + ["bash", "-c", SESSION_STATE],
                             capture_output=True, timeout=6, check=False)
-    desktop = result.stdout.decode().strip()
-    if result.returncode or not desktop:
+    session = result.stdout.decode().strip()
+    if result.returncode or not session:
         return
-    if not desktop.isalnum():
+    if not re.fullmatch(r"[a-zA-Z0-9]+:[0-9a-f]{32}", session):
         raise ValueError("Invalid guest session ID")
-    subprocess.run(guest + ["bash", "-c", UNLOCK, "unlock", desktop],
+    subprocess.run(guest + ["bash", "-c", UNLOCK, "unlock", session],
                    input=keychain_password(), check=True, timeout=8)
 
 
