@@ -26,14 +26,15 @@ fit_frame() {
 }
 
 while read -r id _desktop class _machine title; do
-    case "${class,,} $title" in
+    case "${class,,}" in
         *dashboard-rdp-left*)
             fit_frame "$id" "$left" "$top" "$split_x" "$split_y"
             ;;
         *dashboard-rdp-right*)
             fit_frame "$id" "$((left + split_x))" "$top" "$((width - split_x))" "$split_y"
             ;;
-        *' SSH Workbench')
+        xfce4-terminal.xfce4-terminal)
+            [[ $title == 'SSH Workbench' ]] || continue
             # VTE otherwise rounds the window dimensions down to whole cells.
             if xprop -id "$id" WM_NORMAL_HINTS | awk '/resize increment/ {found=1} END {exit !found}'; then
                 xprop -id "$id" -remove WM_NORMAL_HINTS

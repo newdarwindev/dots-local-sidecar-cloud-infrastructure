@@ -33,8 +33,12 @@ class RecordingScreen(pyte.Screen):
         pass
 
 
+def is_emoji(text):
+    return any(ord(char) >= 0x1F000 or char in "✅⚠❌❔⚙♨" for char in text)
+
+
 def draw_glyph(image, draw, position, text, font, emoji, color):
-    if any(ord(char) >= 0x1F000 or char in "✅⚠❌❔⚙♨" for char in text):
+    if is_emoji(text):
         glyph = Image.new("RGBA", (136, 128))
         ImageDraw.Draw(glyph).text((0, 0), text, font=emoji, embedded_color=True)
         box = glyph.getbbox()
@@ -64,7 +68,7 @@ def render(screen, headers, font, emoji):
                 color = match.group(1) if match else PALETTE["default"]
                 continue
             for glyph in re.findall(r".[\ufe0e\ufe0f]?", part):
-                advance = width * max(1, wcswidth(glyph))
+                advance = width * (2 if is_emoji(glyph) else max(1, wcswidth(glyph)))
                 if pixel + advance > right:
                     break
                 draw.rectangle((pixel, 31, pixel + advance - 1, 48), fill="#191b25")
@@ -92,8 +96,7 @@ def run(root, output, font_path, emoji_path, emoji_size):
     for slot in range(4):
         (root / "slots" / str(slot)).mkdir(parents=True)
     shutil.copyfile(HERE / "fixtures/polls.json", root / "polls.json")
-    for name in ("ssh", "desktop-preferences", "rdp-login-dashboard", "wmctrl"):
-        (bin_dir / name).symlink_to(HERE / "mock-command.py")
+    (bin_dir / "ssh").symlink_to(HERE / "mock-command.py")
     for name in ("sleep", "nvidia-smi", "ps", "df", "kubectl", "find", "sqlite3"):
         (remote_bin / name).symlink_to(HERE / "mock-command.py")
     for name in ("remote-workspace", "remote-pane-metrics", "remote-ssh-session"):
@@ -107,7 +110,8 @@ def run(root, output, font_path, emoji_path, emoji_size):
                PATH=f"{bin_dir}:{os.environ['PATH']}")
     for name in ("TMUX", "TMUX_PANE"):
         env.pop(name, None)
-    subprocess.run(["bash", str(bin_dir / "remote-workspace")], env=env, check=True)
+    setup = ["bash", str(bin_dir / "remote-workspace"), "--panes-only"]
+    subprocess.run(setup, env=env, check=True, timeout=10)
 
     pid, fd = pty.fork()
     if pid == 0:
@@ -166,10 +170,31 @@ def run(root, output, font_path, emoji_path, emoji_size):
                 offset, pane_width, title, header = row.split(" ", 3)
                 titles.append(title)
                 headers.append((int(offset), int(pane_width), header))
+            for value, memory, tint in ((80, 80, "#fab387"), (100, 95, "#f38ba8")):
+                if (f"#[fg={tint}]⚙️{value}%" in headers[1][2] and
+                        f"#[fg={tint}]▰{memory}%" in headers[1][2]):
+                    events.add(f"CPU and memory at {memory}% threshold")
             if titles == ["d@data.example.test", "d@compute.example.test"]:
                 if "✦Indexing data | audit" in headers[0][2] and "✦Checking runner state" in headers[1][2]:
                     events.add("stable hosts and full app titles")
                 frames.append(render(screen, headers, font, emoji))
+        # Reconfiguring a live workspace must preserve both SSH processes.
+        panes = ["tmux", "list-panes", "-t", "remote-ssh:Hosts", "-F"]
+        before = subprocess.check_output(panes + ["#{pane_pid}"], env=env)
+        subprocess.run(setup, env=env, check=True, timeout=10)
+        assert subprocess.check_output(panes + ["#{pane_pid}"], env=env) == before
+        for size in (48, 58, 76, 86, 104):
+            subprocess.run(["tmux", "resize-pane", "-t", "remote-ssh:Hosts.0", "-x", str(size)],
+                           env=env, check=True)
+            header = subprocess.check_output(
+                panes + ["#{pane_width} #{E:pane-border-format}"], env=env, text=True,
+            ).splitlines()[0]
+            assert header.startswith(f"{size} "), header
+            assert "data.example" in header and "✦Indexing data | audit" in header, header
+            assert "#[fg=#949ab2]" in header, header
+            assert ("▰" in header) == (size >= 66), header
+            assert ("💾" in header) == (size >= 96), header
+        events.add("adaptive widths and idempotent setup")
     finally:
         selector.close()
         os.close(fd)
@@ -181,13 +206,14 @@ def run(root, output, font_path, emoji_path, emoji_size):
         os.waitpid(pid, 0)
     expected = {"services fresh", "service and temperature warnings", "stale",
                 "offline with last good readings", "recovered", "compute initial", "compute busy",
-                "stable hosts and full app titles"}
+                "stable hosts and full app titles", "CPU and memory at 80% threshold",
+                "CPU and memory at 95% threshold"}
     assert expected <= events, f"Missing fixture behavior: {expected - events}"
     terminal = captured.decode(errors="replace")
     for value in ("demo@", ".example.test", "182G", "🔴", "🟡", "🟢", "177G"):
         assert value in terminal, f"Missing from rendered tmux output: {value}"
     assert sum(frame in terminal for frame in "🕛🕒🕕🕘") >= 2, "No poll animation"
-    assert "38;2;98;102;116" in terminal, "Elapsed time is not dark gray"
+    assert "38;2;148;154;178" in terminal, "Elapsed time is missing its muted color"
     assert "38;2;148;226;213" in terminal, "Memory badge is missing its color"
     assert "38;2;203;166;247" in terminal, "GPU badge is missing its color"
     assert len(frames) > 30, "Too few frames with both fixture hosts"

@@ -4,6 +4,9 @@ An optional personal workstation for macOS on Apple silicon. The Ubuntu 24.04
 guest starts Xfce with two RDP windows above two SSH panes. The guest uses a dark
 theme, hides both panels until edge hover, and raises the selected window with a
 2-pixel cyan focus outline. The window layout corrects client resizes.
+The top 72% of the work area is split evenly between RDP clients. The SSH
+Workbench uses the remaining height. The supervisor reopens the terminal if
+it closes, keeping the tmux session and its SSH processes intact.
 
 This VM is independent of the [primary infrastructure VM](../primary-infrastructure/README.md).
 Running infrastructure validation or cloning the repository does not start it.
@@ -15,7 +18,11 @@ directory to create a **new** `remote-desktop` instance. The script refuses an
 existing instance. Keep a working instance and its private keyring in place. To
 migrate its settings, compare the files in [guest](guest/) with the installed
 files under `~/.local/bin` in that guest and review any alias or keyring-item
-name differences before replacing them.
+name differences before replacing them. Update the workstation scripts together.
+The installer maps `bounded-log.py` and `dashboard-status.py` to
+`rdp-bounded-log` and `rdp-dashboard-status`, respectively. The status window
+requires `python3-gi` and `gir1.2-gtk-3.0`. The installer includes Noto Color
+Emoji for new guests. Existing monochrome font setups can keep their fonts.
 
 Use a private directory outside the checkout. Copy
 [`targets.example.sh`](targets.example.sh) there as `targets.env`, then set
@@ -82,6 +89,19 @@ input using the configured certificate pins. Lima ignores guest port forwards,
 including the dashboard's loopback SSH tunnel. Keep local targets, SSH keys,
 keyring files, and VM state outside Git.
 
+While the login keyring is locked, the desktop shows a waiting message without
+taking keyboard focus from SSH. The dashboard waits for unlock before starting
+either RDP client. If the keyring locks again during the same login, the Mac
+agent honors the one-unlock limit. Unlock through the guest's normal keyring
+interface or save your work and start a new graphical login. Signing out may
+terminate SSH processes associated with that login.
+
+An RDP disconnection retries only the affected tile after 10 seconds. Each
+tile keeps its current log and one rotated log of up to 1 MiB each. For
+existing profiles that use different local names, `targets.env` also accepts
+`LEFT_RDP_SSH_ALIAS`, `LEFT_RDP_SECRET_HOST`, `RIGHT_RDP_SECRET_HOST`,
+`LEFT_RDP_TITLE` and `RIGHT_RDP_TITLE`.
+
 ## Confirm the result
 
 After restart, confirm that both RDP desktops load and the two SSH panes reach
@@ -102,6 +122,16 @@ This leaves the VM and its encrypted keyring available for recovery.
 
 Pane headers identify the SSH destination as `u…@hostname`. The separate
 purple ✦ badge shows the title sent by the active program, such as Codex.
+Click a pane to focus it. A dropped SSH transport shows `retrying` for 10
+seconds before reconnecting. A normal shell exit leaves the pane visible.
+Use **Ctrl-b**, then **:** and enter `respawn-pane` to reopen it.
+
+Headers adapt to each pane's width. The host and poll age stay at the left.
+With an application title, CPU and memory appear from 66 columns and the full
+metrics from 96 columns. Without a title the thresholds are 54 and 82.
+Hostnames are shortened to 12 characters below 64 columns and 22 otherwise.
+The terminal can increase its font from 11 to 14 points on tall displays
+when another attached tmux client limits the available columns.
 
 The memory badge reads used percentage and available GiB. For example,
 `▰63%/5.9G` means 63% used with 5.9 GiB available. CPU and memory badges change
@@ -143,5 +173,20 @@ the fixture test on Ubuntu with `tmux`, `python3-pyte`, `python3-pil`,
 python3 lima-remote-desktop/tests/workbench-preview.py --output /tmp/workbench.gif
 ```
 
-The GitHub workflow runs this test, uploads the recording, and updates the
-README image on branch builds. The recording includes only synthetic fixtures.
+Run the offline checks and a private Xfce display test on Ubuntu with the
+additional packages `dbus-x11`, `gir1.2-gtk-3.0`, `python3-gi`, `wmctrl`,
+`x11-utils`, `xauth`, `xdotool`, `xfce4-terminal`, `xfwm4` and `xvfb`.
+The desktop test launches real Xfwm, Xfce Terminal and tmux with synthetic SSH
+and RDP peers. It checks locked startup, exact tile geometry, mouse focus,
+resize correction, independent recovery and logout. Set `PREVIEW_PNG` to a
+writable absolute PNG path to check frame colors and save screenshots.
+
+```sh
+python3 lima-remote-desktop/tests/test_workbench.py
+PREVIEW_PNG=/tmp/desktop.png bash lima-remote-desktop/tests/desktop-smoke.sh 1365x769
+```
+
+The [preview workflow](../.github/workflows/workbench-preview.yml) runs the
+tmux fixture playback and updates the README animation on branch builds.
+The desktop and offline checks run locally. Live RDP authentication, the guest's own
+panels and end-to-end connectivity require the separate desktop checks above.

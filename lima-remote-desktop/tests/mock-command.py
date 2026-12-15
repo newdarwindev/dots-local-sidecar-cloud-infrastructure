@@ -11,9 +11,6 @@ command = Path(sys.argv[0]).name
 args = sys.argv[1:]
 root = Path(os.environ["WORKBENCH_FIXTURES"])
 
-if command in ("desktop-preferences", "rdp-login-dashboard", "wmctrl"):
-    sys.exit(0)
-
 if command == "ssh":
     target = args[-1] if "-G" in args else args[args.index("--") + 1] if "--" in args else args[-1]
     host = {"rdp-left": "data.example.test", "rdp-right": "compute.example.test"}[target]

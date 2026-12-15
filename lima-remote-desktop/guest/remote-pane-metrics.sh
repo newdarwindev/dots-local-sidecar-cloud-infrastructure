@@ -82,6 +82,7 @@ if [[ ${2:-} == --watch ]]; then
         metrics='⚙️-- ▰--/--G'
         elapsed=--
         icon=🔴
+        tint=#f38ba8
         if [[ -f $cache ]] && read -r updated metrics < "$cache"; then
             age=$((now > updated ? now - updated : 0))
             if (( age < 60 )); then
@@ -91,21 +92,29 @@ if [[ ${2:-} == --watch ]]; then
             fi
             if (( age < 15 )); then
                 icon=🟢
+                tint=#a6e3a1
             elif (( age < 35 )); then
                 icon=🟡
+                tint=#f9e2af
             fi
         fi
         if ! flock -n "$cache.lock" true; then
             icon=${frames[frame]}
+            tint=#89b4fa
             frame=$(((frame + 1) % ${#frames[@]}))
         else
             frame=0
         fi
         line="$metrics  $icon $elapsed"
         if [[ $line != "$previous" ]]; then
-            styled="$(color_metrics "$metrics")#[default]$icon $elapsed"
+            read -r cpu_badge memory_badge _ <<< "$metrics"
+            details=$(color_metrics "$metrics")
+            core=$(color_metrics "$cpu_badge $memory_badge")
+            freshness="#[fg=$tint]$icon #[fg=#949ab2]$elapsed"
             tmux set-option -p -t "$pane" @remote_metrics "$line" \; \
-                set-option -p -t "$pane" @remote_metrics_styled "$styled"
+                set-option -p -t "$pane" @remote_freshness "$freshness" \; \
+                set-option -p -t "$pane" @remote_core "${core% }" \; \
+                set-option -p -t "$pane" @remote_details "${details% }"
             previous=$line
         fi
         sleep 0.25
@@ -133,6 +142,7 @@ sleep 0.8 &
 animation_delay=$!
 config="${XDG_CONFIG_HOME:-$HOME/.config}/lima-remote-desktop/ssh-metrics.conf"
 if [[ -r $config ]]; then
+    # shellcheck disable=SC1090
     source "$config"
 fi
 args=(generic)
@@ -154,7 +164,9 @@ sleep 0.2
 read -r _ user nice system idle iowait irq softirq steal _ < "${METRICS_PROC_ROOT:-/proc}/stat"
 busy2=$((user + nice + system + irq + softirq + steal))
 total2=$((busy2 + idle + iowait))
-cpu=$((100 * (busy2 - busy1) / (total2 - total1 + 1)))
+delta=$((total2 - total1))
+(( delta > 0 )) || exit 1
+cpu=$((100 * (busy2 - busy1) / delta))
 mem_total=$(awk '/^MemTotal:/ {print $2}' "${METRICS_PROC_ROOT:-/proc}/meminfo")
 mem_available=$(awk '/^MemAvailable:/ {print $2}' "${METRICS_PROC_ROOT:-/proc}/meminfo")
 mem=$((100 * (mem_total - mem_available) / mem_total))
