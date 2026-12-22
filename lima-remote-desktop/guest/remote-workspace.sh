@@ -62,7 +62,7 @@ if ! tmux has-session -t '=remote-ssh' 2>/dev/null; then
     tmux select-pane -t remote-ssh:Hosts.0 -T "$left"
     tmux set-option -p -t remote-ssh:Hosts.0 @remote_target "$left"
     tmux respawn-pane -k -t remote-ssh:Hosts.0 "$HOME/.local/bin/remote-ssh-session $left"
-    tmux split-window -h -t remote-ssh:Hosts.0 "$HOME/.local/bin/remote-ssh-session $right"
+    tmux split-window -h -l 84% -t remote-ssh:Hosts.0 "$HOME/.local/bin/remote-ssh-session $right"
     tmux set-option -p -t remote-ssh:Hosts.1 @remote_target "$right"
     tmux select-pane -t remote-ssh:Hosts.0
 fi
@@ -83,7 +83,7 @@ freshness='#{?pane_dead,#[fg=#f38ba8]offline,#{?@remote_retry,#[fg=#fab387]retry
 metrics='#{?#{e|>=:#{pane_width},#{?@remote_app_title,96,82}},#{@remote_details},#{?#{e|>=:#{pane_width},#{?@remote_app_title,66,54}},#{@remote_core},}}'
 title='#{?@remote_app_title, #[fg=#cba6f7]✦#{@remote_app_title}#[default],}'
 tmux set-window-option -t remote-ssh:Hosts pane-border-format " $identity $freshness $metrics$title "
-tmux set-window-option -t remote-ssh:Hosts window-size smallest
+tmux set-window-option -t remote-ssh:Hosts window-size latest
 tmux set-window-option -t remote-ssh:Hosts fill-character ' '
 while read -r pane host dead; do
     if [[ $dead == 1 && ( $host == "$left" || $host == "$right" ) ]]; then
@@ -113,21 +113,6 @@ cleanup() {
 trap cleanup EXIT
 trap 'exit 0' HUP INT TERM
 
-terminal_font() {
-    # A smaller attached client limits both panes. Use spare horizontal space
-    # on tall displays for larger text without narrowing the other client.
-    local width height columns size=11
-    columns=$(tmux list-clients -t '=remote-ssh' -F '#{client_width}' | sort -n | head -1)
-    if [[ $columns =~ ^[1-9][0-9]*$ ]] &&
-        read -r width height < <(timeout 2s xdotool getdisplaygeometry) && (( height >= 1100 )); then
-        # DejaVu Sans Mono at 96 dpi is about 0.8 pixels per point per cell.
-        size=$(( ((width - 8) * 5 + 2 * columns) / (4 * columns) ))
-        if (( size < 11 )); then size=11; fi
-        if (( size > 14 )); then size=14; fi
-    fi
-    printf 'DejaVu Sans Mono %s' "$size"
-}
-
 workbench_visible() {
     awk 'tolower($3) == "xfce4-terminal.xfce4-terminal" &&
         $5 == "SSH" && $6 == "Workbench" && NF == 6 {found=1}
@@ -141,7 +126,7 @@ while session_open; do
         if ! workbench_visible <<< "$windows" &&
             { [[ -z $terminal_pid ]] || ! kill -0 "$terminal_pid" 2>/dev/null; }; then
             xfce4-terminal --disable-server --title='SSH Workbench' --dynamic-title-mode=none \
-                --color-bg='#191b25' --color-text='#d8dee9' --font="$(terminal_font)" --hide-menubar \
+                --color-bg='#191b25' --color-text='#d8dee9' --font='DejaVu Sans Mono 8.5' --hide-menubar \
                 --hide-toolbar --hide-scrollbar --command='tmux attach-session -t =remote-ssh' &
             terminal_pid=$!
             # Wait briefly for VTE to map before the first placement pass.

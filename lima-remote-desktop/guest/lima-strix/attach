@@ -1,0 +1,36 @@
+#!/usr/bin/env bash
+# A companion for the managed right RDP client. Failures never end an RDP login.
+set -euo pipefail
+client=${1:?FreeRDP process required}
+config_dir=${XDG_CONFIG_HOME:-$HOME/.config}/lima-remote-desktop
+[[ -f $config_dir/stean-target ]] || exit 0
+read -r expected owner extra < "$config_dir/stean-target"
+[[ -z $extra && $expected =~ ^[A-Za-z0-9][A-Za-z0-9-]*$ &&
+   $owner =~ ^[A-Za-z0-9][A-Za-z0-9-]{0,38}$ ]] || exit 2
+if [[ -r $config_dir/ssh-metrics.conf ]]; then
+    # shellcheck disable=SC1091
+    source "$config_dir/ssh-metrics.conf"
+fi
+target=${SSH_RIGHT_TARGET:-rdp-right}
+[[ $target =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ ]] || exit 2
+cd -- "$(dirname -- "$0")"
+while kill -0 "$client" 2>/dev/null; do
+    # The single-quoted script expands the runtime directory on the remote host.
+    # shellcheck disable=SC2016
+    if tar -cf - start.py desktop.py repos.lua | timeout -k 3s 50s ssh -T \
+        -o BatchMode=yes -o StrictHostKeyChecking=yes -o ConnectTimeout=6 \
+        -o ForwardAgent=no -o ForwardX11=no "$target" \
+        "expected=$expected; owner=$owner;" '
+            set -eu
+            umask 077
+            cd "${XDG_RUNTIME_DIR:?}"
+            staging=$(mktemp -d ./lima-strix-incoming.XXXXXXXX)
+            trap '\''rm -f -- "$staging/start.py" "$staging/desktop.py" "$staging/repos.lua"
+                    rmdir -- "$staging"'\'' EXIT
+            tar -C "$staging" -xf - start.py desktop.py repos.lua
+            /usr/bin/python3 -I "$staging/start.py" "$expected" "$owner"
+        '; then
+        exit 0
+    fi
+    sleep 15
+done

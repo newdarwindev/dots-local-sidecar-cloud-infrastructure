@@ -125,8 +125,10 @@ supervisor=$!
 terminal=$(await_window '^xfce4-terminal[.]')
 [[ ! -e $root/dashboard-rdp-left && ! -e $root/dashboard-rdp-right ]]
 read -r width height < <(xdotool getdisplaygeometry)
-x=$((width / 2))
-y=$((height * 72 / 100))
+x=$(((width * 63 + 200) / 400))
+y=$((height * 3 / 7))
+[[ $(rdp-dashboard-tile rdp-left) == "$((x-4))x$((y-4))" ]]
+[[ $(rdp-dashboard-tile rdp-right) == "$((width-x-4))x$((y-4))" ]]
 await_window 'rdp-dashboard-status' >/dev/null
 check_frame "$terminal" 0 "$y" "$width" "$((height - y))"
 if [[ -n ${PREVIEW_PNG:-} ]]; then
@@ -140,8 +142,15 @@ right=$(await_window 'dashboard-rdp-right')
 check_frame "$left" 0 0 "$x" "$y"
 check_frame "$right" "$x" 0 "$((width - x))" "$y"
 check_frame "$terminal" 0 "$y" "$width" "$((height - y))"
+for _ in {1..24}; do
+    read -r cols first top < <(tmux display-message -p -t remote-ssh:Hosts.0 '#{window_width} #{pane_width} #{pane_top}')
+    read -r start second_top < <(tmux display-message -p -t remote-ssh:Hosts.1 '#{pane_left} #{pane_top}')
+    if (( first == (cols * 63 + 200) / 400 && start == first+1 && top == second_top )); then break; fi
+    sleep 0.25
+done
+(( first == (cols * 63 + 200) / 400 && start == first+1 && top == second_top ))
 for pane in 1 0; do
-    xdotool mousemove "$((width * (1 + 2 * pane) / 4))" "$((y + 70))" click 1
+    xdotool mousemove "$(((x + width * pane) / 2))" "$((y + 70))" click 1
     for _ in {1..10}; do
         selected=$(tmux display-message -p -t remote-ssh:Hosts '#{pane_index}')
         [[ $selected == "$pane" ]] && break

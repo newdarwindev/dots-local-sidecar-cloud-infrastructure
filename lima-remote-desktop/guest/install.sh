@@ -17,6 +17,10 @@ done
 install -m 700 "$source_dir/dashboard-status.py" "$HOME/.local/bin/rdp-dashboard-status"
 install -m 700 "$source_dir/bounded-log.py" "$HOME/.local/bin/rdp-bounded-log"
 install -m 700 "$source_dir/secret-service.py" "$HOME/.local/bin/lima-rdp-secret-service"
+companion="$HOME/.local/share/lima-strix"
+install -d -m 700 "$companion"
+install -m 600 "$source_dir"/lima-strix/{desktop.py,start.py,repos.lua} "$companion/"
+install -m 700 "$source_dir/lima-strix/attach" "$companion/attach"
 python3 "$source_dir/dark-theme.py"
 
 cat > "$HOME/.config/autostart/remote-workspace.desktop" <<DESKTOP

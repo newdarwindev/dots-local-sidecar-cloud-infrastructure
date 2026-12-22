@@ -56,17 +56,23 @@ hide_status
 
 cleanup_connection() {
     local child
-    for child in "$client_pid" "$tunnel_pid"; do
-        [[ -z $child ]] || kill "$child" 2>/dev/null || true
+    # The short-lived display helper is normally gone by disconnect time.
+    # Only stop jobs still owned by this connection.
+    for child in "$client_pid" "$tunnel_pid" "$repos_pid"; do
+        if [[ -n $child ]] && grep -Eq "^PPid:[[:space:]]*$BASHPID$" "/proc/$child/status" 2>/dev/null; then
+            kill "$child" 2>/dev/null || true
+        fi
     done
     wait
 }
 
 connect() {
     local slot=$1 endpoint=$2 account=$3 fingerprint=$4 title=$5
-    local password width height deadline tunnel_socket
+    local password client_size deadline tunnel_socket target_width target_height
+    local -a sizing=(/dynamic-resolution)
     tunnel_pid=
     client_pid=
+    repos_pid=
     trap cleanup_connection EXIT
     trap 'exit 0' HUP INT TERM
 
@@ -78,7 +84,16 @@ connect() {
     password=$(timeout -k 1s 5s secret-tool lookup application rdp-dashboard \
         host "$slot") || { echo 'RDP credential unavailable'; return 1; }
     exec 8>&-
-    read -r width height < <(timeout -k 1s 3s xdotool getdisplaygeometry) || return 1
+    client_size=$(timeout -k 1s 3s "$HOME/.local/bin/rdp-dashboard-tile" "$6") || return 1
+    [[ $client_size =~ ^[0-9]+x[0-9]+$ ]] || return 1
+    target_width=${client_size%x*}
+    target_height=${client_size#*x}
+    if (( target_width < 320 )); then
+        # FreeRDP clamps dynamic resolution at 320. Scale a proportional
+        # desktop into this narrower tile without hiding the right edge.
+        client_size="320x$(((target_height * 320 / target_width + 1) / 2 * 2))"
+        sizing=("/smart-sizing:${target_width}x${target_height}")
+    fi
 
     if [[ $6 == rdp-left ]]; then
         tunnel_socket="$runtime_dir/left-$BASHPID.ssh"
@@ -97,10 +112,14 @@ connect() {
 
     xfreerdp "/v:$endpoint" "/u:$account" /from-stdin:force /timeout:10000 \
         "/cert:fingerprint:sha256:$fingerprint" "/t:$title" "/wm-class:dashboard-$6" \
-        "/size:$((width / 2 - 4))x$((height * 72 / 100 - 4))" /smart-sizing -clipboard \
+        "/size:$client_size" "${sizing[@]}" -clipboard \
         < <(printf '%s\n' "$password") &
     client_pid=$!
     unset password
+    if [[ $6 == rdp-right && -x $HOME/.local/share/lima-strix/attach ]]; then
+        "$HOME/.local/share/lima-strix/attach" "$client_pid" &
+        repos_pid=$!
+    fi
     if [[ -n $tunnel_pid ]]; then
         wait -n "$client_pid" "$tunnel_pid"
     else
