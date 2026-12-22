@@ -126,7 +126,7 @@ while session_open; do
         if ! workbench_visible <<< "$windows" &&
             { [[ -z $terminal_pid ]] || ! kill -0 "$terminal_pid" 2>/dev/null; }; then
             xfce4-terminal --disable-server --title='SSH Workbench' --dynamic-title-mode=none \
-                --color-bg='#191b25' --color-text='#d8dee9' --font='DejaVu Sans Mono 8.5' --hide-menubar \
+                --color-bg='#191b25' --color-text='#d8dee9' --font='DejaVu Sans Mono 5' --hide-menubar \
                 --hide-toolbar --hide-scrollbar --command='tmux attach-session -t =remote-ssh' &
             terminal_pid=$!
             # Wait briefly for VTE to map before the first placement pass.

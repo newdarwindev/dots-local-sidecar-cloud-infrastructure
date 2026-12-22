@@ -141,7 +141,7 @@ Headers adapt to each pane's width. The host and poll age stay at the left.
 With an application title, CPU and memory appear from 66 columns and the full
 metrics from 96 columns. Without a title the thresholds are 54 and 82.
 Hostnames are shortened to 12 characters below 64 columns and 22 otherwise.
-The Workbench uses DejaVu Sans Mono at 8.5 points. The two managed panes
+The Workbench uses DejaVu Sans Mono at 5 points. The two managed panes
 retain their live SSH sessions during resize. A zoomed pane is left alone.
 
 The optional [Stean profile](stean/README.md) adds the workstation, telemetry
