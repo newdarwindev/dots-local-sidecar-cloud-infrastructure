@@ -548,6 +548,23 @@ def start_panel():
     if not session_open():
         return None
     config = ROOT / ("xfce-" + SID)
+    # Xfce starts its login panel before this per-session view. Remove that
+    # panel on this X display so the compact panel is the sole RDP panel.
+    try:
+        for line in output("wmctrl", "-lpx").splitlines():
+            fields = line.split(maxsplit=5)
+            if len(fields) < 4 or fields[3].lower() != "xfce4-panel.xfce4-panel":
+                continue
+            pid = int(fields[2])
+            cmdline = Path(f"/proc/{pid}/cmdline").read_bytes().split(b"\0")[0]
+            if Path(os.fsdecode(cmdline)).name != "xfce4-panel":
+                continue
+            current_config = Path(f"/proc/{pid}/environ").read_bytes()
+            if b"XDG_CONFIG_HOME=" + os.fsencode(config) + b"\0" in current_config:
+                continue
+            os.kill(pid, signal.SIGTERM)
+    except (OSError, ValueError, subprocess.SubprocessError):
+        pass
     channel = config / "xfce4/xfconf/xfce-perchannel-xml/xfce4-panel.xml"
     channel.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
     template = Path("/etc/xdg/xfce4/panel/default.xml").read_text()
@@ -562,27 +579,32 @@ def start_panel():
         entry.set("type", kind)
         entry.set("value", str(value))
     prop(panels,"dark-mode","bool","true")
-    prop(panel,"size","uint",23)
-    prop(panel,"icon-size","uint",18)
+    prop(panel,"size","uint",16)
+    prop(panel,"icon-size","uint",12)
     prop(panel,"autohide-behavior","uint",0)
     prop(panel,"disable-struts","bool","false")
     prop(panel,"enter-opacity","uint",100)
     prop(panel,"leave-opacity","uint",100)
     prop(panel,"background-style","uint",1)
     color = ET.SubElement(panel,"property",name="background-rgba",type="array")
-    for v in (.063,.105,.165,1.0):
+    for v in (.063,.105,.165,.08):
         ET.SubElement(color,"value",type="double",value=str(v))
-    # Reuse the packaged Xfce menu, named workspace pager and task buttons.
-    # Leave system tray ownership and external commands to the login panel.
-    keep = {"1","2","3","4","6","7","8","9","10","11","12","13","19","21","22"}
+    # Keep the packaged menu, pager, task buttons and session indicators on
+    # the sole RDP panel. Skip the packaged external command monitor.
+    keep = {"1","2","3","4","6","7","8","9","10","11","12","13",
+            "14","16","17","18","19","21","22"}
     ids = panel.find("property[@name='plugin-ids']")
     ids[:] = [v for v in ids if v.get("value") in keep]
     plugins = tree.find("property[@name='plugins']")
     plugins[:] = [p for p in plugins if p.get("name","").split("-")[-1] in keep]
     clock = plugins.find("property[@name='plugin-19']")
-    prop(clock, "digital-time-font","string","Lato Bold 10")
+    prop(clock, "digital-time-font","string","Lato Semibold Italic 8")
     prop(clock, "digital-time-format","string","%a  %d %b   %H:%M")
     ET.ElementTree(tree).write(channel, encoding="UTF-8", xml_declaration=True)
+    css = config / "gtk-3.0/gtk.css"
+    css.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    css.write_text("wnck-pager { font-family: Lato; font-size: 8px; "
+                   "font-style: italic; font-weight: 600; }\n")
     env = dict(os.environ, XDG_CONFIG_HOME=str(config), XFCE_PANEL_MIGRATE_DEFAULT="1")
     for key in ("DBUS_SESSION_BUS_ADDRESS", "SESSION_MANAGER"):
         env.pop(key, None)
