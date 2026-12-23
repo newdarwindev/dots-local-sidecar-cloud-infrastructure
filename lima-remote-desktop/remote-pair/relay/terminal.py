@@ -1,17 +1,18 @@
 """The wide and physical VTE clients share one persistent SSH connection."""
 
 import os
-from pathlib import Path
 import signal
 import subprocess
 import time
+from pathlib import Path
 
 import gi
 
 gi.require_version("Gdk", "3.0")
 gi.require_version("Vte", "2.91")
+from console import attachment, endpoint, mux_command, ssh_command
 from gi.repository import Gdk, GLib, Pango, Vte
-from console import attachment, endpoint, mux_command
+from profiles import CONFIG
 
 
 def color(value):
@@ -20,14 +21,26 @@ def color(value):
     return parsed
 
 
+def console_font(pixels):
+    font = Pango.FontDescription.from_string("Inconsolata,monospace Medium")
+    font.set_absolute_size(pixels * Pango.SCALE)
+    return font
+
+
 class Shell:
-    def __init__(self, host, *, seat=False):
+    def __init__(self, host, *, seat=False, diagnostics=False):
         self.host = host
+        self.diagnostics = diagnostics
+        self.windows_console = bool(CONFIG[host].get("domain")) and not diagnostics
         self.seat = seat
         self.grid = None
         self.probe = 0
         self.widget = term = Vte.Terminal()
-        term.set_font(Pango.FontDescription.from_string("DejaVu Sans Mono 7"))
+        term.set_font(
+            console_font(12)
+            if self.windows_console
+            else Pango.FontDescription.from_string("DejaVu Sans Mono 7")
+        )
         term.set_color_background(color("#10141b"))
         term.set_color_foreground(color("#e0e7ef"))
         term.set_color_cursor(color("#6edbd3"))
@@ -39,6 +52,16 @@ class Shell:
         term.set_vexpand(True)
         term.set_no_show_all(True)
         term.set_input_enabled(False)
+        if diagnostics:
+            palette = (
+                "#10141b #ee8093 #7cdbb1 #ebc17d #87bafa #cbabff #75dce8 #c7d4e2 "
+                "#91a6bd #ff8c9e #87e0b8 #ffce87 #a2c8ff #ceafff #85e1ef #eef5ff"
+            )
+            term.set_colors(
+                color("#dbe6f3"), color("#10141b"), [color(c) for c in palette.split()]
+            )
+            term.set_color_highlight(color("#304966"))
+            term.connect_after("size-allocate", self.report_grid)
         self.pid = None
         self.pending = False
         self.retry = self.failures = self.started = 0
@@ -55,7 +78,8 @@ class Shell:
         self.failures = min(self.failures + 1, 6)
         delay = min(60, 2**self.failures)
         self.retry = time.monotonic() + delay
-        widget.feed(f"\r\nReattaching to tmux in {delay}s.\r\n".encode())
+        target = "diagnostics" if self.diagnostics else "tmux"
+        widget.feed(f"\r\nReattaching to {target} in {delay}s.\r\n".encode())
         print(self.host, "terminal exited", code, "retry in", delay, flush=True)
 
     def spawned(self, widget, pid, error, *unused):
@@ -64,9 +88,48 @@ class Shell:
             self.exited(widget, -1)
             return
         self.pid = pid
-        self.grid = None
-        widget.set_input_enabled(True)
-        print(self.host, "terminal started", pid, flush=True)
+        if not self.diagnostics:
+            self.grid = None
+        widget.set_input_enabled(not self.diagnostics)
+        print(
+            self.host,
+            "diagnostics" if self.diagnostics else "terminal",
+            "started",
+            pid,
+            flush=True,
+        )
+
+    def fit_diagnostics(self):
+        # This is a stream, not the shared SSH grid. Never stretch its cells.
+        term = self.widget
+        frame = term.get_toplevel()
+        width, height = frame.get_allocated_width(), frame.get_allocated_height()
+        if self.grid == (width, height) or width < 320 or height < 150:
+            return
+        self.grid = width, height
+        pixels = max(12, min(20, round(width / 95), round(height / 32)))
+        term.set_font(console_font(pixels))
+        cw, ch = term.get_char_width(), term.get_char_height()
+        columns, rows = (width - 22) // cw, (height - 12) // ch
+        self.inset(width - 2 - columns * cw, height - 2 - rows * ch)
+        term.set_size(columns, rows)
+
+    def report_grid(self, term, allocation):
+        if not self.grid:
+            return
+        print(
+            self.host,
+            "diagnostics grid",
+            term.get_column_count(),
+            term.get_row_count(),
+            "allocation",
+            allocation.width,
+            allocation.height,
+            "cell",
+            term.get_char_width(),
+            term.get_char_height(),
+            flush=True,
+        )
 
     def fit(self):
         # Both clients see the same PTY. Fit its grid on the larger display
@@ -103,20 +166,30 @@ class Shell:
         term.set_cell_width_scale(1)
         term.set_font_scale(1)
         if not others:
+            if self.windows_console:
+                term.set_font(console_font(20))
             return
         columns, rows = map(min, zip(*others))
         cw = width // max(1, columns)
         ch = height // max(1, rows)
-        factor = min(cw / term.get_char_width(), ch / term.get_char_height(), 4)
-        if factor <= 1:
-            return
-        term.set_font_scale(factor)
-        while (
-            term.get_char_width() > cw or term.get_char_height() > ch
-        ) and factor > 1:
-            factor = max(1, factor - 0.05)
+        if self.windows_console:
+            # Match the shared grid using the largest natural glyphs that fit.
+            # Center the spare pixels outside the two panes, never between letters.
+            for pixels in range(max(8, min(ch, cw * 2, 36)), 7, -1):
+                term.set_font(console_font(pixels))
+                if term.get_char_width() <= cw and term.get_char_height() <= ch:
+                    break
+        else:
+            factor = min(cw / term.get_char_width(), ch / term.get_char_height(), 4)
+            if factor <= 1:
+                return
             term.set_font_scale(factor)
-        term.set_cell_width_scale(min(2, max(1, cw / term.get_char_width())))
+            while (
+                term.get_char_width() > cw or term.get_char_height() > ch
+            ) and factor > 1:
+                factor = max(1, factor - 0.05)
+                term.set_font_scale(factor)
+            term.set_cell_width_scale(min(2, max(1, cw / term.get_char_width())))
         term.set_cell_height_scale(min(2, max(1, ch / term.get_char_height())))
         self.inset(
             max(0, width - columns * term.get_char_width()),
@@ -141,8 +214,10 @@ class Shell:
 
     def tick(self):
         now = time.monotonic()
+        if self.diagnostics:
+            self.fit_diagnostics()
         if self.pid:
-            if self.seat and now >= self.probe:
+            if self.seat and not self.diagnostics and now >= self.probe:
                 self.probe = now + 5
                 self.fit()
             # A stopped tmux viewer can be replaced without losing the SSH session.
@@ -153,11 +228,10 @@ class Shell:
                     .rsplit(")", 1)[1]
                     .split()[0]
                 )
-                if state in ("T", "t"):
-                    if self.terminating is None:
-                        self.terminating = now
-                        os.kill(self.pid, signal.SIGTERM)
-                        os.kill(self.pid, signal.SIGCONT)
+                if state in ("T", "t") and self.terminating is None:
+                    self.terminating = now
+                    os.kill(self.pid, signal.SIGTERM)
+                    os.kill(self.pid, signal.SIGCONT)
                 if self.terminating is not None and now - self.terminating > 4:
                     os.kill(self.pid, signal.SIGKILL)
             except ProcessLookupError:
@@ -170,14 +244,21 @@ class Shell:
         self.started = now
         self.pending = True
         self.widget.reset(True, False)
-        command = attachment(self.host, seat=self.seat)
-        # The separate unit outlives resizes, detach and GUI exit.
-        unit = f"strix-terminal@{self.host}.service"
-        subprocess.run(["systemctl", "--user", "--no-block", "start", unit], timeout=5)
-        if not endpoint(self.host).is_socket():
-            self.pending = False
-            self.retry = now + 2
-            return
+        if self.diagnostics:
+            command = ssh_command(self.host, diagnostics=True)
+        else:
+            command = attachment(self.host, seat=self.seat)
+            # The separate unit outlives resizes, detach and GUI exit.
+            unit = f"strix-terminal@{self.host}.service"
+            subprocess.run(
+                ["systemctl", "--user", "--no-block", "start", unit],
+                timeout=5,
+                check=False,
+            )
+            if not endpoint(self.host).is_socket():
+                self.pending = False
+                self.retry = now + 2
+                return
         self.widget.spawn_async(
             Vte.PtyFlags.DEFAULT,
             "/",

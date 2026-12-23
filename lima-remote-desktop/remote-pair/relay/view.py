@@ -3,13 +3,14 @@
 
 import ctypes
 import os
-from pathlib import Path
 import signal
 import socket
 import stat
 import struct
 import subprocess
 import time
+from pathlib import Path
+
 import gi
 
 gi.require_version("Gtk", "3.0")
@@ -27,7 +28,7 @@ display.place_window.argtypes = [ctypes.c_ulong, ctypes.c_ulong]
 screen = Wnck.Screen.get_default()
 connection = Gdk.Display.get_default()
 if not isinstance(connection, GdkX11.X11Display):
-    raise RuntimeError("XFCE workspace placement requires an X11 display")
+    raise TypeError("XFCE workspace placement requires an X11 display")
 
 
 def owns_session(*, local=False):
@@ -224,15 +225,18 @@ class View:
 class TerminalView:
     keep_position = View.keep_position
 
-    def __init__(self, host, index):
+    def __init__(self, host, index, *, diagnostics=False):
         from terminal import Shell
 
         self.host = host
         self.index = index
-        self.title = CONFIG[host]["title"] + " SSH"
-        self.shell = Shell(host, seat=True)
+        self.title = CONFIG[host]["title"] + (" Diagnostics" if diagnostics else " SSH")
+        self.shell = Shell(host, seat=seat, diagnostics=diagnostics)
         win = self.win = Gtk.Window(title=self.title)
-        win.set_wmclass("strix-ssh-" + host, "StrixSSH")
+        if diagnostics:
+            win.set_wmclass("strix-diagnostics-" + host, "StrixDiagnostics")
+        else:
+            win.set_wmclass("strix-ssh-" + host, "StrixSSH")
         css = Gtk.CssProvider()
         css.load_from_data(b"window { background-color: #10141b; }")
         win.get_style_context().add_provider(
@@ -260,8 +264,13 @@ class TerminalView:
         self.shell.tick()
 
 
-def seat_terminals(slots):
-    return [TerminalView(h, slots[CONFIG[h]["title"] + " SSH"]) for h in HOSTS]
+def terminals(slots):
+    for host in HOSTS:
+        title = CONFIG[host]["title"]
+        if seat:
+            yield TerminalView(host, slots[title + " SSH"])
+        if CONFIG[host].getboolean("codex_diagnostics", False):
+            yield TerminalView(host, slots[title + " Diagnostics"], diagnostics=True)
 
 
 def late_session():
@@ -271,10 +280,11 @@ def late_session():
         for view in views:
             if view.shell is None:
                 view.enable_terminal()
+        views.extend(terminals(workspaces()))
         return False
     if owns_session(local=True):
         seat = True
-        views.extend(seat_terminals(workspaces()))
+        views.extend(terminals(workspaces()))
         return False
     return time.monotonic() < session_deadline
 
@@ -296,7 +306,7 @@ def tick():
                     name.replace("@", "\0", 1) if name.startswith("@") else name,
                 )
         return True
-    except Exception:
+    except Exception:  # noqa: BLE001 - let systemd recover the viewer
         import traceback
 
         traceback.print_exc()
@@ -309,9 +319,9 @@ if __name__ == "__main__":
     seat = not remote and owns_session(local=True)
     slots = workspaces()
     views = [View(h, slots[CONFIG[h]["title"]]) for h in HOSTS]
-    if seat:
-        views.extend(seat_terminals(slots))
-    elif not remote:
+    if seat or remote:
+        views.extend(terminals(slots))
+    else:
         session_deadline = time.monotonic() + 120
         GLib.timeout_add_seconds(5, late_session)
     for sig in (signal.SIGINT, signal.SIGTERM):

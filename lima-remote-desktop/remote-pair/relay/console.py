@@ -2,12 +2,12 @@
 """Run an SSH client inside a named tmux independent of every GTK window."""
 
 import os
-from pathlib import Path
 import re
 import signal
 import subprocess as sp
 import sys
 import time
+from pathlib import Path
 
 from profiles import BASE, CONFIG
 
@@ -27,9 +27,15 @@ def attachment(host, *, seat=False):
     return [*mux_command(host), "attach-session", *flags, "-t", "=ssh-" + host]
 
 
-def ssh_command(host):
+def ssh_command(host, *, diagnostics=False):
     target = CONFIG[host]
-    if target.get("domain"):
+    if diagnostics:
+        if not target.get("domain") or not target.getboolean(
+            "codex_diagnostics", False
+        ):
+            raise ValueError("Diagnostics require an enabled Windows target")
+        command = r'python -IBu "$env:LOCALAPPDATA\RemotePair\CodexDiagnostics.py"'
+    elif target.get("domain"):
         session = target.get("console", host + "-console")
         if not re.fullmatch("[a-z0-9][a-z0-9-]{0,62}", session):
             raise ValueError("Invalid console session")
@@ -56,7 +62,7 @@ def ssh_command(host):
         "ServerAliveCountMax=3",
         "-o",
         "ConnectTimeout=10",
-        "-tt",
+        "-T" if diagnostics else "-tt",
         host,
         command,
     ]

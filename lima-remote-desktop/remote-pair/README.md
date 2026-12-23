@@ -11,13 +11,43 @@ Neither the relay display nor the SSH forward listens on a TCP port.
 | Incoming XRDP | Windows, GNOME |
 
 Wide XRDP workspaces fit the desktop to its source aspect ratio on the left.
-At least 270 spare pixels enable a borderless 7 pt terminal on the right.
-The physical terminal scales the same grid without resizing its peer.
+At least 270 spare pixels enable a borderless terminal on the right.
+The Windows console uses Inconsolata Medium at 12 px in XRDP. Its physical
+view centers the same grid and fits the largest natural font size without
+stretching the spaces between characters. Install the Inconsolata fonts on
+the relay for the intended metrics. Other targets use DejaVu Sans Mono.
 The relay owns one named `ssh-<alias>` tmux session per host. Its prefix
 is Ctrl+A. Ctrl+B reaches the target. Both native terminals attach to their
 own `<short-hostname>-console` on a desktop named **Strix console**.
 Each starts two Codex panes in separate folders under `~/Projects/RemotePair`
 using the existing account's approval and permission settings.
+
+## Optional Codex diagnostics
+
+For a Windows target with Python 3.11 or later, copy
+[`CodexDiagnostics.py`](server/CodexDiagnostics.py) to
+`%LOCALAPPDATA%\RemotePair` alongside `Console.ps1`. Check that `python` is on
+the SSH user's PATH. Set `codex_diagnostics = yes` in that target's private
+relay section. Install the updated relay files and restart the corresponding
+`strix-rdp-view@<display-number>` user services. Each XFCE login creates a
+fullscreen **Diagnostics** workspace immediately after that target's SSH
+workspace, or after the combined desktop in XRDP. Select the incoming view
+with `strix-rdp <alias>-diagnostics`.
+
+The read-only terminal shows completed commands, output, status, timings and
+assistant updates from Windows Codex sessions under `~/Projects/RemotePair`.
+The original terminal remains interactive. Each display uses a separate
+SSH stream, with unscaled Inconsolata Medium cells and a monospace fallback.
+Scrolling back pauses the view until you scroll to the bottom.
+
+The reader looks for recent session files every five seconds and follows
+appended events every second. It keeps the last result onscreen when idle.
+On reconnect it replays up to 80 events from the last 4 MiB of each eligible
+file among the 32 most recent session files. Large command outputs show the
+last 16,000 characters. The reader writes no transcript and starts no agents.
+Treat the display like a private shell because commands can include private
+data. Set the option to `no` and restart the viewers to stop the streams.
+Remove the unused XFCE workspace manually if desired.
 
 ## Prepare private settings
 

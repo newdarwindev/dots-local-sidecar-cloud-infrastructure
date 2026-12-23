@@ -5,6 +5,7 @@ import os
 import re
 import subprocess
 import sys
+
 from profiles import CONFIG, HOSTS
 
 
@@ -76,8 +77,13 @@ if __name__ == "__main__":
     if choice == "list":
         print("\n".join(rows))
         sys.exit()
-    if choice in HOSTS:
-        title = CONFIG[choice]["title"]
+    diagnostics = {
+        h + "-diagnostics": CONFIG[h]["title"] + " Diagnostics"
+        for h in HOSTS
+        if CONFIG[h].getboolean("codex_diagnostics", False)
+    }
+    if choice in HOSTS or choice in diagnostics:
+        title = CONFIG[choice]["title"] if choice in HOSTS else diagnostics[choice]
         indices = [r.split()[0] for r in rows if r.split(None, 9)[-1] == title]
     else:
         indices = [r.split()[0] for r in rows if str(int(r.split()[0]) + 1) == choice]

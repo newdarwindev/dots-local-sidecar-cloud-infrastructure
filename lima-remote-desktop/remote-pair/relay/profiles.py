@@ -1,8 +1,8 @@
 """Private machine configuration, shared by the viewer and the relay."""
 
+import re
 from configparser import ConfigParser
 from pathlib import Path
-import re
 
 BASE = Path("/var/lib/strix-rdp")
 CONFIG = ConfigParser(interpolation=None)
@@ -19,6 +19,8 @@ for name in HOSTS:
         raise ValueError("Invalid RDP certificate fingerprint")
     if not entry["title"].strip() or not entry["user"].strip():
         raise ValueError("Missing title or username")
+    if entry.getboolean("codex_diagnostics", False) and not entry.get("domain"):
+        raise ValueError("Codex diagnostics require a Windows target")
     if (
         not 640 <= entry.getint("width", 1920) <= 8192
         or not 480 <= entry.getint("height", 1080) <= 8192
@@ -43,6 +45,8 @@ def workspace_titles(seat):
         labels.append(title)
         if seat:
             labels.append(title + " SSH")
+        if CONFIG[host].getboolean("codex_diagnostics", False):
+            labels.append(title + " Diagnostics")
     if len(set(labels)) != len(labels):
         raise ValueError("Conflicting workspace names")
     return labels
