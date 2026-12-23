@@ -1,13 +1,14 @@
 #!/usr/bin/python3
 """Keep a borderless tmux client on an appended, named GNOME workspace."""
 
-from contextlib import closing
 import json
-from pathlib import Path
 import subprocess as sp
 import time
+from contextlib import closing
+from pathlib import Path
+
 from gi.repository import Gio
-from Xlib import display
+from Xlib import Xatom, display
 
 TITLE = "Strix console"
 CLASS = "remote-pair-console"
@@ -20,10 +21,20 @@ def read(*args):
     return sp.check_output(args, text=True, timeout=6).splitlines()
 
 
-def workspace():
-    current = len(read("wmctrl", "-d"))
-    if not current:
+def workspace_count():
+    # At a fresh Wayland login, Mutter can publish the count long before
+    # _NET_CURRENT_DESKTOP exists. wmctrl -d requires both and exits early.
+    with closing(display.Display()) as connection:
+        count = connection.screen().root.get_full_property(
+            connection.intern_atom("_NET_NUMBER_OF_DESKTOPS"), Xatom.CARDINAL
+        )
+    if not count or count.format != 32 or len(count.value) != 1 or count.value[0] < 1:
         raise RuntimeError("Waiting for GNOME Shell")
+    return count.value[0]
+
+
+def workspace():
+    current = workspace_count()
     names = list(WM.get_strv("workspace-names"))
     dynamic = MUTTER.get_boolean("dynamic-workspaces")
     count = WM.get_int("num-workspaces")
@@ -32,7 +43,7 @@ def workspace():
         backup.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
         if not backup.exists():
             with backup.open("x") as out:
-                json.dump(dict(dynamic=dynamic, count=count, names=names), out)
+                json.dump({"dynamic": dynamic, "count": count, "names": names}, out)
     if TITLE not in names:
         names.extend([""] * max(0, current - len(names)))
         names.append(TITLE)

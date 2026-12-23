@@ -1,14 +1,14 @@
 """Offline checks. No real SSH, Keychain, GTK or systemd calls."""
 
-from configparser import ConfigParser
 import importlib.util
-from io import StringIO
 import os
-from pathlib import Path
 import subprocess
 import sys
+from configparser import ConfigParser
+from io import StringIO
+from pathlib import Path
 from unittest import TestCase, main
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 PAIR = Path(__file__).resolve().parents[1] / "remote-pair"
 SAMPLE = (
@@ -102,6 +102,32 @@ class RemotePairTests(TestCase):
             self.assertNotEqual(
                 console.endpoint("handheld"), console.endpoint("workstation")
             )
+
+    def test_console_needs_only_the_workspace_count_at_login(self):
+        xlib = Mock()
+        connection = xlib.display.Display.return_value
+        connection.intern_atom.side_effect = lambda name: name
+        query = connection.screen.return_value.root.get_full_property
+        query.return_value = Mock(format=32, value=[3])
+        console = load(
+            "console-window", "server", **{"gi.repository": Mock(), "Xlib": xlib}
+        )
+        with patch.object(
+            console, "read", side_effect=AssertionError("unexpected wmctrl call")
+        ):
+            self.assertEqual(console.workspace_count(), 3)
+        query.assert_called_once_with("_NET_NUMBER_OF_DESKTOPS", xlib.Xatom.CARDINAL)
+        connection.close.assert_called_once()
+        for reply in [
+            None,
+            Mock(format=8, value=[3]),
+            Mock(format=32, value=[]),
+            Mock(format=32, value=[0]),
+            Mock(format=32, value=[3, 4]),
+        ]:
+            query.return_value = reply
+            with self.assertRaisesRegex(RuntimeError, "Waiting for GNOME Shell"):
+                console.workspace_count()
 
     def test_scoped_terminal_connections(self):
         console = load("console", profiles=self.profiles)
