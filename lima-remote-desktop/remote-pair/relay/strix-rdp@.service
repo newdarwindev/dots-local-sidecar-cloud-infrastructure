@@ -1,0 +1,22 @@
+[Unit]
+Description=Private FreeRDP desktop for %i
+ConditionPathExists=/var/lib/strix-rdp/targets.ini
+StartLimitIntervalSec=0
+
+[Service]
+Type=notify
+NotifyAccess=main
+WorkingDirectory=/var/lib/strix-rdp
+ExecStart=/usr/bin/python3 -B /usr/local/libexec/strix-rdp/backend.py %i
+RuntimeDirectory=strix-rdp-%i
+RuntimeDirectoryMode=0700
+LoadCredentialEncrypted=%i-rdp:/var/lib/strix-rdp/credentials/%i-rdp
+UMask=0077
+LimitCORE=0
+NoNewPrivileges=yes
+Restart=always
+RestartSec=5
+WatchdogSec=45
+TimeoutStartSec=40
+TimeoutStopSec=10
+KillMode=mixed

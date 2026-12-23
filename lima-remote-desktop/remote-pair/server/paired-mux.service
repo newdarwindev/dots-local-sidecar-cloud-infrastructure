@@ -1,0 +1,12 @@
+[Unit]
+Description=Private tmux server shared by local and SSH console clients
+StartLimitIntervalSec=0
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/tmux -L remote-pair -D -f /dev/null
+Restart=always
+RestartSec=3
+UMask=0077
+LimitCORE=0
+TimeoutStopSec=5

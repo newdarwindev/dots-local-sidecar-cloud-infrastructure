@@ -1,0 +1,13 @@
+#!/bin/sh
+# Invoked by XFCE independently on each local and XRDP display.
+set -eu
+[ -r /var/lib/strix-rdp/targets.ini ] || exit 0
+case "${DISPLAY:-}" in :*) display=${DISPLAY#:} ;; *) exit 0 ;; esac
+display=${display%.0}
+case "$display" in ''|*[!0-9]*) exit 1 ;; esac
+cd /usr/local/libexec/strix-rdp
+export DBUS_SESSION_BUS_ADDRESS="unix:path=${XDG_RUNTIME_DIR}/bus"
+for host in $(python3 -B -c 'from profiles import HOSTS; print(*HOSTS)'); do
+  systemctl --user start "strix-rdp@$host.service"
+done
+exec systemctl --user start "strix-rdp-view@$display.service"

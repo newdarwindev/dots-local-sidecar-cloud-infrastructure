@@ -14,6 +14,9 @@ it closes, keeping the tmux session and its SSH processes intact.
 This VM is independent of the [primary infrastructure VM](../primary-infrastructure/README.md).
 Running infrastructure validation or cloning the repository does not start it.
 
+The optional [Strix remote pair](remote-pair/README.md) adds two nested desktops,
+paired SSH terminals and independent fullscreen consoles on the physical seat.
+
 ## Create the VM and configure private targets
 
 With Lima 2.2.1 or newer available on the Mac, run `./install.sh` from this

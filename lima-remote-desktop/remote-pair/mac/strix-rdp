@@ -1,0 +1,7 @@
+#!/bin/sh
+set -eu
+choice=${1:-list}
+case "$choice" in *[!a-z0-9-]*|-*|'') echo 'Expected a desktop alias, workspace number or list' >&2; exit 2;; esac
+exec /usr/bin/ssh -T -o BatchMode=yes -o StrictHostKeyChecking=yes -o ForwardAgent=no \
+  -o ClearAllForwardings=yes -o ConnectTimeout=8 strix \
+  "cd / && /usr/bin/python3 -B /usr/local/libexec/strix-rdp/switch.py $choice"

@@ -55,6 +55,15 @@ def main():
     else:
         raise SystemExit("No unique Strix XRDP desktop yet")
     sid, display = target
+    # The optional workspace pair is installed on the host. A reconnect may
+    # reuse an existing dashboard, so attach these views before the fast path.
+    pair = Path("/usr/local/libexec/strix-rdp/start")
+    if os.access(pair, os.X_OK):
+        try:
+            subprocess.run([str(pair)], env=dict(os.environ, DISPLAY=display),
+                           timeout=12, check=True)
+        except (OSError, subprocess.SubprocessError):
+            print("Remote workspace pair unavailable", file=sys.stderr)
     unit = f"lima-stean-{sid}.service"
     ROOT.mkdir(mode=0o700, exist_ok=True)
     files = ["desktop.py", "repos.lua"]

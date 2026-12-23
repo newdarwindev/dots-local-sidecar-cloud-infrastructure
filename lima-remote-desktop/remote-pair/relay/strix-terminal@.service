@@ -1,0 +1,20 @@
+[Unit]
+Description=Persistent paired SSH console for %i
+ConditionPathExists=/var/lib/strix-rdp/targets.ini
+StartLimitIntervalSec=0
+
+[Service]
+Type=simple
+WorkingDirectory=/var/lib/strix-rdp
+Environment=SHELL=/bin/sh
+Environment=HOME=/var/lib/strix-rdp/client/%i
+ExecStart=/usr/bin/python3 -B /usr/local/libexec/strix-rdp/console.py %i
+RuntimeDirectory=strix-terminal-%i
+RuntimeDirectoryMode=0700
+UMask=0077
+LimitCORE=0
+NoNewPrivileges=yes
+Restart=always
+RestartSec=3
+TimeoutStopSec=6
+KillMode=control-group

@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=Remote desktop workspaces
+Exec=/usr/local/libexec/strix-rdp/start
+OnlyShowIn=XFCE;
+Terminal=false
+StartupNotify=false

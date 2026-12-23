@@ -1,0 +1,20 @@
+[Unit]
+Description=Fullscreen remote workspaces on X display %i
+ConditionPathExists=/var/lib/strix-rdp/targets.ini
+StartLimitIntervalSec=0
+
+[Service]
+Type=simple
+Environment=DISPLAY=:%i
+Environment=GDK_BACKEND=x11
+WorkingDirectory=/var/lib/strix-rdp
+ExecCondition=/usr/bin/xset q
+ExecStart=/usr/bin/python3 -B /usr/local/libexec/strix-rdp/view.py
+NotifyAccess=main
+Restart=always
+RestartSec=4
+WatchdogSec=35
+TimeoutStopSec=6
+UMask=0077
+LimitCORE=0
+NoNewPrivileges=yes

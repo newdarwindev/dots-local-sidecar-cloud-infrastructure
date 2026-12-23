@@ -1,0 +1,44 @@
+#!/usr/bin/env bash
+# An independent tmux server outlives both the SSH and desktop clients.
+set -euo pipefail
+umask 077
+export PATH="$HOME/.local/bin:/usr/local/bin:/usr/bin:/bin"
+mux=(/usr/bin/tmux -L remote-pair -N -f /dev/null)
+name=$(hostname -s | tr '[:upper:]' '[:lower:]')-console
+[[ $name =~ ^[a-z0-9][a-z0-9-]*-console$ ]] || exit 2
+here=$(realpath "$0")
+
+if [[ ${1:-} == agent ]]; then
+    [[ $2 == left || $2 == right ]] || exit 2
+    mkdir -p "$HOME/Projects/RemotePair/$2"
+    cd "$HOME/Projects/RemotePair/$2"
+    # A deliberate exit returns a usable shell. Never auto-accept prompts.
+    while ! codex -c check_for_update_on_startup=false; do
+        printf '\nCodex exited with an error. Retrying in 15 seconds.\n'
+        sleep 15
+    done
+    exec /bin/bash -l
+fi
+
+# Avoid duplicate windows when GNOME and SSH reconnect at the same time.
+exec 9>"${XDG_RUNTIME_DIR:?}/desktop-pair.lock"
+flock -w 12 9
+systemctl --user start paired-mux.service
+for attempt in {1..40}; do
+    "${mux[@]}" list-sessions >/dev/null 2>&1 && break
+    sleep 0.1
+done
+if ! "${mux[@]}" has-session -t "=$name" 2>/dev/null; then
+    "${mux[@]}" new-session -d -x 118 -y 42 -s "$name" -n agents "$here" agent left 9>&-
+    "${mux[@]}" split-window -dh -t "$name:agents" "$here" agent right 9>&-
+    "${mux[@]}" select-layout -t "$name:agents" even-horizontal >/dev/null
+fi
+"${mux[@]}" set-option -t "$name" status off
+"${mux[@]}" set-option -t "$name" mouse on
+"${mux[@]}" set-option -t "$name" destroy-unattached off
+"${mux[@]}" set-option -gw window-size smallest
+"${mux[@]}" set-option -gw fill-character " "
+"${mux[@]}" set-option -gw aggressive-resize off
+flock -u 9
+exec 9>&-
+exec "${mux[@]}" attach-session -t "=$name"

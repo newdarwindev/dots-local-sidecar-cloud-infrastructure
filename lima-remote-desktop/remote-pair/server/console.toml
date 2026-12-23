@@ -1,0 +1,15 @@
+[window]
+decorations = "None"
+startup_mode = "Fullscreen"
+dynamic_title = false
+title = "Strix console"
+
+[font]
+size = 15.0
+
+[colors.primary]
+background = "#10141b"
+foreground = "#e0e7ef"
+
+[bell]
+duration = 0

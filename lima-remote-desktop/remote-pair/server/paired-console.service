@@ -1,0 +1,18 @@
+[Unit]
+Description=Desktop client for the shared Codex console
+After=gnome-session-initialized.target
+PartOf=gnome-session.target
+StartLimitIntervalSec=0
+
+[Service]
+Type=simple
+ExecStart=%h/.local/libexec/console-window.py
+UMask=0077
+LimitCORE=0
+Restart=always
+RestartSec=5
+TimeoutStopSec=8
+KillMode=control-group
+
+[Install]
+WantedBy=gnome-session.target
