@@ -21,8 +21,8 @@ def color(value):
     return parsed
 
 
-def console_font(pixels):
-    font = Pango.FontDescription.from_string("Inconsolata,monospace Medium")
+def console_font(family, pixels):
+    font = Pango.FontDescription.from_string(f"{family},monospace Medium")
     font.set_absolute_size(pixels * Pango.SCALE)
     return font
 
@@ -31,16 +31,16 @@ class Shell:
     def __init__(self, host, *, seat=False, diagnostics=False):
         self.host = host
         self.diagnostics = diagnostics
-        self.windows_console = bool(CONFIG[host].get("domain")) and not diagnostics
+        # Different faces, matching 6 x 14 cells in the narrow XRDP terminals.
+        if CONFIG[host].get("domain"):
+            self.family, pixels = "Inconsolata", 12
+        else:
+            self.family, pixels = "Fira Code,Hack", 10.5
         self.seat = seat
         self.grid = None
         self.probe = 0
         self.widget = term = Vte.Terminal()
-        term.set_font(
-            console_font(12)
-            if self.windows_console
-            else Pango.FontDescription.from_string("DejaVu Sans Mono 7")
-        )
+        term.set_font(console_font(self.family, pixels))
         term.set_color_background(color("#10141b"))
         term.set_color_foreground(color("#e0e7ef"))
         term.set_color_cursor(color("#6edbd3"))
@@ -108,7 +108,7 @@ class Shell:
             return
         self.grid = width, height
         pixels = max(12, min(20, round(width / 95), round(height / 32)))
-        term.set_font(console_font(pixels))
+        term.set_font(console_font(self.family, pixels))
         cw, ch = term.get_char_width(), term.get_char_height()
         columns, rows = (width - 22) // cw, (height - 12) // ch
         self.inset(width - 2 - columns * cw, height - 2 - rows * ch)
@@ -166,40 +166,32 @@ class Shell:
         term.set_cell_width_scale(1)
         term.set_font_scale(1)
         if not others:
-            if self.windows_console:
-                term.set_font(console_font(20))
+            term.set_font(console_font(self.family, 20))
             return
         columns, rows = map(min, zip(*others))
         cw = width // max(1, columns)
         ch = height // max(1, rows)
-        if self.windows_console:
-            # Match the shared grid using the largest natural glyphs that fit.
-            # Center the spare pixels outside the two panes, never between letters.
-            for pixels in range(max(8, min(ch, cw * 2, 36)), 7, -1):
-                term.set_font(console_font(pixels))
-                if term.get_char_width() <= cw and term.get_char_height() <= ch:
-                    break
-        else:
-            factor = min(cw / term.get_char_width(), ch / term.get_char_height(), 4)
-            if factor <= 1:
-                return
-            term.set_font_scale(factor)
-            while (
-                term.get_char_width() > cw or term.get_char_height() > ch
-            ) and factor > 1:
-                factor = max(1, factor - 0.05)
-                term.set_font_scale(factor)
-            term.set_cell_width_scale(min(2, max(1, cw / term.get_char_width())))
+        # Fit in half-pixel steps. Put spare width in the margins, never
+        # between characters, so each face keeps its native proportions.
+        ceiling = max(8, min(ch, cw * 2, 36))
+        for half_pixels in range(ceiling * 2, 15, -1):
+            term.set_font(console_font(self.family, half_pixels / 2))
+            if term.get_char_width() <= cw and term.get_char_height() <= ch:
+                break
         term.set_cell_height_scale(min(2, max(1, ch / term.get_char_height())))
         self.inset(
             max(0, width - columns * term.get_char_width()),
             max(0, height - rows * term.get_char_height()),
         )
+        # Hidden XFCE workspaces defer allocation until they are first shown.
+        # Give the local client its final grid before that first redraw.
+        term.set_size(columns, rows)
         print(
             self.host,
             "seat grid",
             columns,
             rows,
+            term.get_font().to_string(),
             "cell",
             term.get_char_width(),
             term.get_char_height(),

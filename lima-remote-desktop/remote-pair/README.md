@@ -12,10 +12,11 @@ Neither the relay display nor the SSH forward listens on a TCP port.
 
 Wide XRDP workspaces fit the desktop to its source aspect ratio on the left.
 At least 270 spare pixels enable a borderless terminal on the right.
-The Windows console uses Inconsolata Medium at 12 px in XRDP. Its physical
-view centers the same grid and fits the largest natural font size without
-stretching the spaces between characters. Install the Inconsolata fonts on
-the relay for the intended metrics. Other targets use DejaVu Sans Mono.
+Windows uses Inconsolata Medium at 12 px in XRDP. Linux uses Fira Code
+Medium at 10.5 px, with Hack as a fallback. Install both Inconsolata and
+Fira Code on the relay for matching 6 × 14 pixel cells. Each physical
+view keeps its target's font, fits the shared grid in half-pixel steps
+and centers the text without stretching the spaces between characters.
 The relay owns one named `ssh-<alias>` tmux session per host. Its prefix
 is Ctrl+A. Ctrl+B reaches the target. Both native terminals attach to their
 own `<short-hostname>-console` on a desktop named **Strix console**.
